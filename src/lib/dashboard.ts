@@ -42,6 +42,8 @@ export interface WidgetCatalogEntry {
 		months?: boolean;
 		limit?: boolean;
 	};
+	/** Filters a newly added widget starts with (and the default layout uses). */
+	defaultFilters?: DashboardFilters;
 }
 
 export const WIDGET_CATALOG: Record<DashboardWidgetType, WidgetCatalogEntry> = {
@@ -61,6 +63,24 @@ export const WIDGET_CATALOG: Record<DashboardWidgetType, WidgetCatalogEntry> = {
 		h: 5,
 		filters: { accountIds: true, categoryIds: true, tagIds: true, limit: true }
 	},
+	merchants: {
+		type: 'merchants',
+		label: 'Top merchants',
+		description: 'The merchants you paid the most, with every payment to each added up.',
+		w: 6,
+		h: 5,
+		filters: { accountIds: true, categoryIds: true, period: true, limit: true },
+		defaultFilters: { period: 'month', limit: 10 }
+	},
+	groups: {
+		type: 'groups',
+		label: 'Needs & wants',
+		description: 'Where your income went by category group (Needs, Wants, Travel…), with what you saved.',
+		w: 4,
+		h: 4,
+		filters: { period: true },
+		defaultFilters: { period: 'month' }
+	},
 	upcoming: {
 		type: 'upcoming',
 		label: 'Upcoming scheduled',
@@ -79,7 +99,7 @@ export const WIDGET_CATALOG: Record<DashboardWidgetType, WidgetCatalogEntry> = {
 	},
 	month: {
 		type: 'month',
-		label: 'This month',
+		label: 'Month',
 		description: 'Income, spending and net for the current month, with last month for comparison.',
 		w: 4,
 		h: 2,
@@ -106,8 +126,10 @@ export const WIDGET_CATALOG: Record<DashboardWidgetType, WidgetCatalogEntry> = {
 /** Catalog in the order the add-widget dialog lists it. */
 export const WIDGET_CATALOG_LIST: WidgetCatalogEntry[] = [
 	WIDGET_CATALOG.month,
+	WIDGET_CATALOG.groups,
 	WIDGET_CATALOG.balances,
 	WIDGET_CATALOG.budgets,
+	WIDGET_CATALOG.merchants,
 	WIDGET_CATALOG.recent,
 	WIDGET_CATALOG.upcoming,
 	WIDGET_CATALOG.trends,
@@ -204,12 +226,15 @@ export function reorderLayout(
 
 /** The default layout a new user gets (also the "reset to default" target). */
 export const DEFAULT_WIDGETS: DashboardWidget[] = [
-	{ id: 'month', type: 'month', x: 0, y: 0, w: 4, h: 2, filters: {} },
-	{ id: 'balances', type: 'balances', x: 0, y: 0, w: 4, h: 4, filters: {} },
+	// Row 1: the month at a glance and where the money sits.
+	{ id: 'month', type: 'month', x: 0, y: 0, w: 6, h: 3, filters: {} },
+	{ id: 'balances', type: 'balances', x: 0, y: 0, w: 6, h: 3, filters: {} },
+	// Row 2: where it goes, and how that changes month to month.
+	{ id: 'merchants', type: 'merchants', x: 0, y: 0, w: 6, h: 5, filters: { period: 'month', limit: 10 } },
+	{ id: 'trends', type: 'trends', x: 0, y: 0, w: 6, h: 5, filters: { months: 6 } },
+	// Row 3: the rest. Upcoming scheduled stays available under Add widget.
+	{ id: 'groups', type: 'groups', x: 0, y: 0, w: 4, h: 4, filters: { period: 'month' } },
 	{ id: 'budgets', type: 'budgets', x: 0, y: 0, w: 4, h: 4, filters: {} },
-	{ id: 'recent', type: 'recent', x: 0, y: 0, w: 6, h: 5, filters: { limit: 10 } },
-	{ id: 'upcoming', type: 'upcoming', x: 0, y: 0, w: 6, h: 5, filters: { days: 14 } },
-	{ id: 'trends', type: 'trends', x: 0, y: 0, w: 8, h: 4, filters: { months: 6 } },
 	{ id: 'notifications', type: 'notifications', x: 0, y: 0, w: 4, h: 4, filters: {} }
 ];
 

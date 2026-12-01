@@ -10,10 +10,17 @@ import { db } from '$lib/server/db';
 import { ensureDemoBootstrap, isDemoMode } from '$lib/server/demoMode';
 import { guardDemoMode } from '$lib/server/demoGuard';
 import { backfillPlaidInstitutionIds } from '$lib/server/providers/plaid';
+import { getMoneyFormat, withMoneyFormat } from '$lib/server/moneyFormat';
+import { reconcileAllTransferMirrors } from '$lib/server/finance';
+import { DEFAULT_MONEY_FORMAT } from '$lib/money';
 import type { Handle } from '@sveltejs/kit';
 
 // Fail fast (before serving) if the data directory isn't on a persistent volume.
 assertDataDirOnVolume();
+
+// Transfer mirrors follow their sources; heal any drift (a restore, a direct
+// database edit) once per start.
+reconcileAllTransferMirrors();
 
 // Public demo: seed the shared login, and skip bank-sync / backup loops
 // (those features are locked; no real providers or backup destinations).
@@ -91,5 +98,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	guardViewerPage(event);
 	guardDemoMode(event);
 
-	return resolve(event);
+	// Amounts render and parse in the signed-in user's money format (a
+	// viewer sees the owner's). Signed out: the US dollar default.
+	return withMoneyFormat(user ? getMoneyFormat(user.id) : DEFAULT_MONEY_FORMAT, () => resolve(event));
 };

@@ -7,9 +7,12 @@
 	import Field from '$lib/components/ui/Field.svelte';
 	import Input from '$lib/components/ui/Input.svelte';
 	import Select from '$lib/components/ui/Select.svelte';
+	import IncomeShareNote from '$lib/components/IncomeShareNote.svelte';
+	import SpendingPie from '$lib/components/SpendingPie.svelte';
 	import { watchFormToast } from '$lib/formToast.svelte';
 	import { inclusiveEnd } from '$lib/trendsChart';
-	import { formatMoney, periodLabel } from '$lib/utils';
+	import { centsToInput, formatMoney, monthLabel, periodLabel } from '$lib/utils';
+	import { toSlices, type SpendingRow } from '$lib/spendingPie';
 	import type { Budget, Category } from '$lib/types';
 	import type { SubmitFunction } from '@sveltejs/kit';
 
@@ -23,8 +26,32 @@
 
 	let { form, data }: {
 		form: { error?: string | null } | undefined;
-		data: { budgets: BudgetRow[]; categories: Category[] };
+		data: {
+			budgets: BudgetRow[];
+			categories: Category[];
+			spending: {
+				month: string;
+				thisMonth: string;
+				prevMonth: string;
+				nextMonth: string;
+				from: string;
+				to: string;
+				byCategory: SpendingRow[];
+				byGroup: { rows: SpendingRow[]; incomeCents: number; savedCents: number; overspentCents: number };
+				hasGroups: boolean;
+			};
+		};
 	} = $props();
+
+	const overCount = $derived(data.budgets.filter((b) => b.spentCents > b.limit_cents).length);
+
+	// --- Spending pies: by category, and by group (top-level parents) ---
+	const categorySlices = $derived(
+		toSlices(data.spending.byCategory, data.categories, data.spending.from, inclusiveEnd(data.spending.to))
+	);
+	const groupSlices = $derived(
+		toSlices(data.spending.byGroup.rows, data.categories, data.spending.from, inclusiveEnd(data.spending.to))
+	);
 
 	// --- Add / edit dialog ---
 	let dialogOpen = $state(false);
@@ -59,7 +86,7 @@
 		editing = b;
 		const cat = data.categories.find((c) => c.id === b.category_id);
 		type = cat?.type === 'income' ? 'income' : 'expense';
-		amount = (b.limit_cents / 100).toFixed(2);
+		amount = centsToInput(b.limit_cents);
 		categoryId = String(b.category_id);
 		categorySearch = '';
 		categoryCreate = false;
@@ -136,11 +163,78 @@
 <div class="mx-auto flex max-w-5xl flex-col gap-4 2xl:max-w-7xl">
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<div>
-			<h1 class="text-2xl font-semibold tracking-tight">Budgets</h1>
-			<p class="text-sm text-muted-foreground">Limits per category, checked against what you actually spend.</p>
+			<h1 class="text-2xl font-semibold tracking-tight">Budgets · {monthLabel(data.spending.from)}</h1>
+			<p class="text-sm text-muted-foreground">
+				Each budget repeats every period; here it is checked against {monthLabel(data.spending.from)}.
+				{#if data.budgets.length > 0}
+					{#if overCount > 0}
+						<span class="font-medium text-destructive">{overCount} over budget</span>,
+					{/if}
+					{data.budgets.length - overCount} within.
+				{/if}
+			</p>
 		</div>
-		<Button type="button" onclick={openAdd}>+ Add budget</Button>
+		<div class="flex flex-wrap items-center gap-3">
+			<div class="flex items-center gap-1.5">
+				<a
+					href="/budget?month={data.spending.prevMonth}"
+					class="rounded-md border border-border px-2 py-1 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+					aria-label="Previous month">←</a
+				>
+				{#if data.spending.month !== data.spending.thisMonth}
+					<a
+						href="/budget"
+						class="rounded-md border border-border px-2.5 py-1 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+						>This month</a
+					>
+				{/if}
+				<a
+					href="/budget?month={data.spending.nextMonth}"
+					class="rounded-md border border-border px-2 py-1 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+					aria-label="Next month">→</a
+				>
+			</div>
+			<Button type="button" onclick={openAdd}>+ Add budget</Button>
+		</div>
 	</div>
+
+	<section class="rounded-lg border border-border bg-surface">
+		<div class="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+			<div>
+				<h2 class="font-medium">Spending</h2>
+				<p class="text-sm text-muted-foreground">
+					Where your money went in {monthLabel(data.spending.from)}. Transfers are left out.
+				</p>
+			</div>
+		</div>
+		{#if categorySlices.length === 0}
+			<p class="p-4 text-sm text-muted-foreground">No spending in {monthLabel(data.spending.from)}.</p>
+		{:else}
+			<div class="grid gap-px bg-border lg:grid-cols-2">
+				<div class="bg-surface p-4">
+					<h3 class="mb-3 text-sm font-medium">By category</h3>
+					<SpendingPie slices={categorySlices} label="by category, {monthLabel(data.spending.from)}" />
+				</div>
+				<div class="bg-surface p-4">
+					<h3 class="mb-1 text-sm font-medium">Share of income</h3>
+					{#if data.spending.hasGroups}
+						<IncomeShareNote
+							incomeCents={data.spending.byGroup.incomeCents}
+							savedCents={data.spending.byGroup.savedCents}
+							overspentCents={data.spending.byGroup.overspentCents}
+						/>
+						<SpendingPie slices={groupSlices} label="share of income by group, {monthLabel(data.spending.from)}" />
+					{:else}
+						<p class="text-sm text-muted-foreground">
+							Put categories under a parent such as Needs or Wants in
+							<a href="/settings/categories" class="text-primary underline underline-offset-2">Settings → Categories</a>,
+							and this chart adds them up by parent.
+						</p>
+					{/if}
+				</div>
+			</div>
+		{/if}
+	</section>
 
 	{#if data.budgets.length === 0}
 		<div class="rounded-lg border border-dashed border-border bg-surface p-10 text-center">
@@ -324,7 +418,7 @@
 
 		<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 			<Field label="Limit amount">
-				<Input type="text" inputmode="decimal" bind:value={amount} placeholder="0.00" required autocomplete="off" />
+				<Input type="text" inputmode="decimal" bind:value={amount} placeholder={centsToInput(0)} required autocomplete="off" />
 			</Field>
 			<Field label="Period">
 				<Select

@@ -25,8 +25,8 @@ export function settingsSections(isAdmin: boolean, _opts?: { demo?: boolean }): 
 				{
 					href: '/settings/appearance',
 					title: 'Appearance',
-					desc: 'Theme, app name, and icons.',
-					keywords: 'theme app name icons',
+					desc: 'Theme, app name, icons, and currency.',
+					keywords: 'theme app name icons currency euro dollar money format',
 					icon: 'Aa'
 				},
 				{
@@ -88,6 +88,13 @@ export function settingsSections(isAdmin: boolean, _opts?: { demo?: boolean }): 
 					desc: 'Free-form labels for transactions.',
 					keywords: 'tags labels transactions',
 					icon: '#'
+				},
+				{
+					href: '/settings/logos',
+					title: 'Merchant logos',
+					desc: 'Logos shown beside merchants, and which merchants still need one.',
+					keywords: 'logos merchants brands images icons payees upload',
+					icon: '◉'
 				}
 			]
 		},

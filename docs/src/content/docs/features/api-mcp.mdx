@@ -65,7 +65,7 @@ Each user can add more than one webhook. Create and edit use the same form: **On
 
 - **HTTPS URL.** Any other scheme is rejected. There is no unsigned option.
 - **On.** One or more events from the catalog (`transaction.created`, `category.updated`, `schedule.deleted`, and the same pattern for account, tag, budget, and rule, plus `split.updated`).
-- **When.** Optional conditions, all of which must match. The fields are the same as auto-categorization rules, plus category: merchant Contains or Equals, amount Equals / More than / Less than / Between (dollars in the form, cents stored), account Is, category Is. An empty When fires for every selected event. There is no OR group — add a second webhook for that. There is no scripting language.
+- **When.** Optional conditions, all of which must match. The fields are the same as auto-categorization rules, plus category: merchant Contains or Equals, amount Equals / More than / Less than / Between (in your currency format in the form, cents stored), account Is, category Is. An empty When fires for every selected event. There is no OR group — add a second webhook for that. There is no scripting language.
 - **Then.** Galene POSTs the JSON body. You can leave the webhook disabled.
 - **Payload fields** (`event`, `resource`, `action`, `id`, `name`, `amount_cents`, `date`, `account_id`, `category_id`, `merchant`, `notes`, `type`). Fields you do not select are omitted.
 

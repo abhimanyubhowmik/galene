@@ -31,7 +31,8 @@ export const DEMO_LOCKED_SETTINGS = new Set([
 	'/(app)/settings/api',
 	'/(app)/settings/advisor',
 	'/(app)/settings/users',
-	'/(app)/settings/data'
+	'/(app)/settings/data',
+	'/(app)/settings/logos'
 ]);
 
 /** Form action names under Security that change SSO. */
@@ -117,6 +118,8 @@ export function lockedFeatureLabel(routeId: string): string {
 			return 'User account changes';
 		case '/(app)/settings/data':
 			return 'Data deletion';
+		case '/(app)/settings/logos':
+			return 'Logo uploads';
 		default:
 			return 'This feature';
 	}

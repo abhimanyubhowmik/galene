@@ -14,6 +14,7 @@
 		themePackFilename,
 		uniqueThemeName
 	} from '$lib/theme-pack';
+	import { MONEY_FORMATS, formatMoney, moneyFormatById } from '$lib/money';
 	import { DEFAULT_THEMES, applyThemeNow, themeValue } from '$lib/themes';
 	import { watchFormToast } from '$lib/formToast.svelte';
 	import { toast } from '$lib/toasts';
@@ -31,6 +32,7 @@
 			icon: string;
 			favicon: string;
 			weekStartsOn: string;
+			moneyFormat: string;
 			canPublishTheme: boolean;
 		};
 	} = $props();
@@ -220,6 +222,18 @@
 	$effect(() => {
 		weekStartsOn = data.weekStartsOn;
 	});
+
+	// --- Currency ---
+	let moneyFormat = $state(untrack(() => data.moneyFormat));
+	$effect(() => {
+		moneyFormat = data.moneyFormat;
+	});
+	const moneyFormatItems = MONEY_FORMATS.map((f) => ({
+		value: f.id,
+		label: `${f.name} — ${formatMoney(123456, f)}`
+	}));
+	// Preview the picked format before it is saved (explicit, not the session default).
+	const moneyPreview = $derived(moneyFormatById(moneyFormat));
 
 	// Toast the latest action result (replaces the old top-of-page status block).
 	watchFormToast(() => form);
@@ -637,6 +651,30 @@
 				</Field>
 				<Button type="submit">Save</Button>
 			</form>
+		</div>
+	</section>
+
+	<!-- Currency -->
+	<section class="rounded-lg border border-border bg-surface">
+		<div class="border-b border-border px-4 py-3">
+			<h2 class="font-medium">Currency</h2>
+			<p class="text-sm text-muted-foreground">
+				The symbol and number style for amounts. Display only — amounts are not converted.
+			</p>
+		</div>
+		<div class="flex flex-col gap-3 p-4">
+			<form method="POST" action="?/save-money-format" use:enhance class="flex flex-wrap items-end gap-3">
+				<Field label="Currency format" class="w-64">
+					<Select name="money_format" bind:value={moneyFormat} items={moneyFormatItems} />
+				</Field>
+				<Button type="submit">Save</Button>
+			</form>
+			<p class="text-sm text-muted-foreground">
+				Example: <span class="font-medium text-foreground">{formatMoney(-4250, moneyPreview)}</span>
+				expense, typed as <span class="font-medium text-foreground"
+					>{moneyPreview.decimal === ',' ? '42,50 or 1.234,56' : '42.50 or 1,234.56'}</span
+				>.
+			</p>
 		</div>
 	</section>
 </div>

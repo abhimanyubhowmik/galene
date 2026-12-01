@@ -9,6 +9,8 @@ import {
 } from '$lib/server/themes';
 import { parseThemePack, uniqueThemeName } from '$lib/theme-pack';
 import { isDemoMode } from '$lib/server/demoMode';
+import { getMoneyFormat } from '$lib/server/moneyFormat';
+import { isValidMoneyFormatId } from '$lib/money';
 import { publishCurrentTheme } from '$lib/server/themeGallery';
 import { publishThemeAction } from '$lib/server/themeGalleryAction';
 import { DEFAULT_THEME_SLUG, RADIUS_RE, isHexColor } from '$lib/themes';
@@ -24,6 +26,7 @@ export function load({ locals }) {
 		icon: normalizeBrandingIcon(getSetting(userId, 'icon') ?? EMBLEM_ICON_KEY),
 		favicon: normalizeBrandingIcon(getSetting(userId, 'favicon') ?? EMBLEM_ICON_KEY),
 		weekStartsOn: getSetting(userId, 'week_starts_on') ?? 'sunday',
+		moneyFormat: getMoneyFormat(userId).id,
 		canPublishTheme: !isDemoMode()
 	};
 }
@@ -139,6 +142,14 @@ export const actions = {
 		const value = String(form.get('week_starts_on') ?? '');
 		if (!['sunday', 'monday'].includes(value)) return { error: 'Invalid week start.' };
 		setSetting(locals.user!.id, 'week_starts_on', value);
+		return { ok: true };
+	},
+
+	'save-money-format': async ({ request, locals }) => {
+		const form = await request.formData();
+		const value = String(form.get('money_format') ?? '');
+		if (!isValidMoneyFormatId(value)) return { error: 'Invalid currency format.' };
+		setSetting(locals.user!.id, 'money_format', value);
 		return { ok: true };
 	}
 };

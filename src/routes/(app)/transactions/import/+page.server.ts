@@ -35,9 +35,14 @@ export const actions = {
 		const options = {
 			createAccounts: boolFlag(form, 'create_accounts'),
 			createCategories: boolFlag(form, 'create_categories'),
-			createTags: boolFlag(form, 'create_tags')
+			createTags: boolFlag(form, 'create_tags'),
+			account: String(form.get('account') ?? '').trim() || undefined
 		};
-		const text = await file.text();
+		// Finnish bank exports are often Latin-1 (Windows-1252), not UTF-8: if
+		// the bytes aren't valid UTF-8, read them as Windows-1252 so ä/ö survive.
+		const bytes = await file.arrayBuffer();
+		let text = new TextDecoder('utf-8').decode(bytes);
+		if (text.includes('\uFFFD')) text = new TextDecoder('windows-1252').decode(bytes);
 		const built = buildFileImportPreview(user.id, text, file.name, options);
 		if ('error' in built) return fail(400, { error: built.error });
 		redirect(303, `/transactions/import?preview=${built.id}`);

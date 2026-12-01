@@ -30,6 +30,18 @@ Paying a credit card from checking usually creates two bank transactions: a debi
 
 New accounts get starter transfer categories (**Credit card payment** and **Transfer**). Demo data also seeds transfer categories for checking↔savings moves. Existing category names are never renamed automatically.
 
+## Transfers into an account
+
+A transfer category can **move money into** one of your accounts (Settings → Categories → edit a transfer → *Moves money into*). Categorizing a payment on another account with it adds the matching deposit to that account automatically — for example, moving €2,200 from a current account into a fixed-term savings account adds +€2,200 to the savings account, dated the same day, named "Transfer from Current Account". Money coming back the other way becomes a withdrawal there ("Transfer to …").
+
+- Neither side counts as spending or income, so moving money to savings never shows up as an expense. In the Share of income pie, money you moved to savings is part of what you didn't spend, so it lands in **Savings**.
+- The deposit follows its source: change the amount or date, recategorize, or delete the source, and the deposit updates or disappears. Edits made to the deposit itself are put back.
+- If you also import or sync that savings account's own statement, leave *Moves money into* empty, or each deposit would appear twice.
+
+## Counts in month
+
+A transaction can **count in another month** than its date: open it and set *Counts in month* (for example next month's rent paid on 26 October). It keeps its date — in the list, the calendar, and exports — but income, spending, cashflow, budgets, Home, and the Budget page charts count it in the chosen month, and the Transactions date filter finds it there too. The list shows a small "→ Nov 2026" badge. *Use its own month* undoes it.
+
 ## Cashflow, budgets, and reports
 
 Cashflow **Income** and **Expenses** sections follow **transaction / split sign**:

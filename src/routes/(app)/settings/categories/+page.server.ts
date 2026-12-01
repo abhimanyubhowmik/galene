@@ -1,4 +1,4 @@
-import { deleteCategory, getCategories, saveCategory } from '$lib/server/finance';
+import { deleteCategory, getAccounts, getCategories, saveCategory } from '$lib/server/finance';
 import type { CategoryType } from '$lib/types';
 import { CATEGORY_TYPES } from '$lib/types';
 
@@ -9,7 +9,11 @@ function parseCategoryType(value: FormDataEntryValue | null): CategoryType {
 }
 
 export function load({ locals }) {
-	return { categories: getCategories(locals.user!.id), viewer: locals.user?.role === 'viewer' };
+	return {
+		categories: getCategories(locals.user!.id),
+		accounts: getAccounts(locals.user!.id).map((a) => ({ id: a.id, name: a.name })),
+		viewer: locals.user?.role === 'viewer'
+	};
 }
 
 export const actions = {
@@ -20,9 +24,16 @@ export const actions = {
 		const type = parseCategoryType(form.get('type'));
 		const parent = form.get('parent') ? parseInt(String(form.get('parent')), 10) : null;
 		const color = String(form.get('color') ?? '').trim() || null;
+		const target = form.get('transfer_account') ? parseInt(String(form.get('transfer_account')), 10) : null;
 		if (!name) return { error: 'Category name is required.', source: 'save' as const };
 		try {
-			saveCategory(locals.user!.id, id, { name, type, parent_id: parent, color });
+			saveCategory(locals.user!.id, id, {
+				name,
+				type,
+				parent_id: parent,
+				color,
+				transfer_account_id: Number.isFinite(target) ? target : null
+			});
 		} catch {
 			return {
 				error: 'A category with this name already exists for that type.',

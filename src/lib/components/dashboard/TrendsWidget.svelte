@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatMoney, monthLabel } from '$lib/utils';
+	import { formatMoney, formatMoneyCompact, monthLabel } from '$lib/utils';
 	import type { DashboardWidgetData } from '$lib/types';
 
 	type Data = Extract<DashboardWidgetData, { kind: 'trends' }>;
@@ -24,15 +24,6 @@
 		return nice * 10 ** exp;
 	}
 
-	function compactMoney(cents: number): string {
-		if (cents >= 100000000) return `$${(cents / 100000000).toFixed(1).replace(/\.0$/, '')}M`;
-		if (cents >= 100000) {
-			const k = cents / 100000;
-			return `$${k % 1 === 0 ? k.toFixed(0) : k.toFixed(1)}k`;
-		}
-		return formatMoney(cents);
-	}
-
 	const maxSpent = $derived(Math.max(0, ...data.points.map((p) => p.spentCents)));
 	const maxVal = $derived(Math.max(100, niceCeil(1.25 * maxSpent)));
 	const n = $derived(data.points.length);
@@ -53,7 +44,7 @@
 			{@const val = Math.round(maxVal * (1 - g))}
 			<line x1={PAD_L} x2={W - PAD_R} y1={y} y2={y} stroke="var(--color-border)" stroke-width="1" />
 			<text x={PAD_L - 8} y={y + 3.5} text-anchor="end" font-size="10" fill="var(--color-muted-foreground)">
-				{compactMoney(val)}
+				{formatMoneyCompact(val)}
 			</text>
 		{/each}
 
@@ -66,7 +57,9 @@
 				width={barW}
 				height={Math.max(h, 2)}
 				rx="2"
-				fill="var(--color-success)"
+				fill={p.key === data.highlight
+					? 'var(--color-success)'
+					: 'color-mix(in oklab, var(--color-success) 35%, var(--color-surface))'}
 			>
 				<title>{monthLabel(p.key)}: {formatMoney(p.spentCents)}</title>
 			</rect>
@@ -78,7 +71,7 @@
 					font-size="10"
 					fill="var(--color-muted-foreground)"
 				>
-					{compactMoney(p.spentCents)}
+					{formatMoneyCompact(p.spentCents)}
 				</text>
 			{/if}
 			{#if i % labelSkip === 0}
@@ -87,7 +80,8 @@
 					y={H - 10}
 					text-anchor="middle"
 					font-size="10"
-					fill="var(--color-muted-foreground)"
+					font-weight={p.key === data.highlight ? 600 : 400}
+					fill={p.key === data.highlight ? 'var(--color-foreground)' : 'var(--color-muted-foreground)'}
 				>
 					{p.label}
 				</text>

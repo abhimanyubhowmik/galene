@@ -57,6 +57,7 @@ export function deleteAllData(userId: number): void {
 		d.query('DELETE FROM scheduled WHERE user_id = ?').run(userId);
 		d.query('DELETE FROM budgets WHERE user_id = ?').run(userId);
 		d.query('DELETE FROM categorization_rules WHERE user_id = ?').run(userId);
+		d.query('DELETE FROM merchant_logos WHERE user_id = ?').run(userId);
 		d.query('DELETE FROM accounts WHERE user_id = ?').run(userId);
 		d.query('DELETE FROM categories WHERE user_id = ?').run(userId);
 		d.query('DELETE FROM tags WHERE user_id = ?').run(userId);

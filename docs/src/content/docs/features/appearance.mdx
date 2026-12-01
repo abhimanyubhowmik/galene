@@ -1,9 +1,24 @@
 ---
 title: Appearance
-description: Share an Appearance theme as a versioned JSON pack — export, copy, import, and publish to the theme gallery.
+description: Pick how amounts are shown (US dollar or euro formats), and share an Appearance theme as a versioned JSON pack — export, copy, import, and publish to the theme gallery.
 ---
 
 Under **Settings → Appearance**, pick a built-in or custom theme, or build your own. A theme is a set of hex colors plus a card radius.
+
+## Currency
+
+**Currency format** sets the symbol and number style for every amount in the app, per user. An advisor viewer sees the owner's format.
+
+| Format | Shows |
+| --- | --- |
+| US dollar (default) | `$1,234.56` |
+| Euro | `1.234,56 €` |
+| Euro | `1 234,56 €` |
+| Euro | `€1,234.56` |
+
+This is display only. Galene stores amounts without a currency and never converts them. Changing the format does not change any number, so accounts in different currencies are still added together as they are.
+
+Amount fields accept either decimal mark (`42,50` or `42.50`). When a number could be read both ways, such as `1.234`, the format's decimal mark decides; see [amount formats](/features/import-transactions/#amount-formats). CSV export, the API, and MCP keep plain numbers (`1234.56` and integer cents) so scripts don't depend on the setting. Notifications created before a change keep the old format until they are refreshed.
 
 ## Share a theme
 

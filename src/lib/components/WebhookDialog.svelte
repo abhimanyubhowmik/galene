@@ -9,7 +9,7 @@
 	import Input from './ui/Input.svelte';
 	import { withPending } from '$lib/formPending';
 	import type { Account, Category, RuleCondition } from '$lib/types';
-	import { centsToDollars } from '$lib/utils';
+	import { centsToInput } from '$lib/utils';
 
 	export type WebhookDraft = {
 		id: number;
@@ -55,11 +55,11 @@
 		return (conds ?? []).map((c) => ({
 			field: c.field,
 			op: c.op,
-			value: c.field === 'amount' ? centsToDollars(Math.abs(Number(c.value))) : String(c.value ?? ''),
+			value: c.field === 'amount' ? centsToInput(Math.abs(Number(c.value))) : String(c.value ?? ''),
 			value2:
 				c.value2 != null
 					? c.field === 'amount'
-						? centsToDollars(Math.abs(Number(c.value2)))
+						? centsToInput(Math.abs(Number(c.value2)))
 						: String(c.value2)
 					: undefined
 		}));

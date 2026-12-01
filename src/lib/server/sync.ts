@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { db } from './db';
 import { getProvider } from './providers';
-import { applyCategorizationRules } from './finance';
+import { applyCategorizationRules, reconcileTransferMirrors } from './finance';
 import { notifySyncFailed, notifySyncRecovered } from './notifications';
 import type { Connection, LinkedAccount, PlaidAlreadyLinked, PlaidItemInfo, SyncSummary } from '../types';
 import { demoBlockedMessage, isDemoMode } from './demoMode';
@@ -417,6 +417,8 @@ export async function syncNow(
 
 		const lastSyncedAt = dbTime(new Date());
 		const partial = providerId === 'plaid' && (await plaidSyncHadPartialFailure(ctx));
+		// Updated amounts/dates on synced transfers flow through to their mirrors.
+		reconcileTransferMirrors(userId);
 		const lingeringFailure = providerId === 'plaid' && connectionHasPlaidItemFailure(userId, conn.id);
 		if (partial || lingeringFailure) {
 			const message = plaidFailureBanner(userId, conn.id);

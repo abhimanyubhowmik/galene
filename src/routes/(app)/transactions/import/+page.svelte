@@ -3,6 +3,8 @@
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import Button from '$lib/components/ui/Button.svelte';
+	import Field from '$lib/components/ui/Field.svelte';
+	import Select from '$lib/components/ui/Select.svelte';
 	import Title from '$lib/components/Title.svelte';
 	import { formatMoney } from '$lib/utils';
 	import { watchFormToast } from '$lib/formToast.svelte';
@@ -19,6 +21,7 @@
 			preview: {
 				id: string;
 				format: 'csv' | 'ofx';
+				bank?: string | null;
 				okCount: number;
 				errorCount: number;
 				skippedCount: number;
@@ -46,6 +49,14 @@
 			} | null;
 		};
 	} = $props();
+
+	// Bank statements (OP and others) carry no account column: pick one here.
+	// With a single account, that one is the obvious default.
+	let importAccount = $state(untrack(() => (data.accounts.length === 1 ? data.accounts[0].name : '')));
+	const accountItems = $derived([
+		{ value: '', label: 'From the file’s account column' },
+		...data.accounts.map((a) => ({ value: a.name, label: a.name }))
+	]);
 
 	watchFormToast(() => form);
 	let lastForm = untrack(() => form);
@@ -79,12 +90,19 @@
 			<p class="mt-1 text-sm text-muted-foreground">
 				Required columns: <code class="text-xs">date</code>, <code class="text-xs">account</code>,
 				<code class="text-xs">amount</code>. Dates:
-				<code class="text-xs">YYYY-MM-DD</code>, <code class="text-xs">YYYY/MM/DD</code>, or US
-				<code class="text-xs">M/D/YYYY</code> / <code class="text-xs">MM/DD/YYYY</code> (also
-				<code class="text-xs">-</code> separators and 2-digit years). Amount is dollars — negative for
-				expenses, positive for income. Optional: <code class="text-xs">merchant</code>,
+				<code class="text-xs">YYYY-MM-DD</code>, <code class="text-xs">YYYY/MM/DD</code>, day-first
+				<code class="text-xs">D.M.YYYY</code>, or US <code class="text-xs">M/D/YYYY</code> (also
+				<code class="text-xs">-</code> separators and 2-digit years). Amount is negative for expenses,
+				positive for income, written <code class="text-xs">1,234.56</code> or
+				<code class="text-xs">1.234,56</code>. Optional: <code class="text-xs">merchant</code>,
 				<code class="text-xs">notes</code>, <code class="text-xs">category</code>,
-				<code class="text-xs">tags</code> (semicolon- or pipe-separated).
+				<code class="text-xs">tags</code> (semicolon- or pipe-separated). Commas, semicolons, or tabs
+				between columns all work.
+			</p>
+			<p class="mt-2 text-sm text-muted-foreground">
+				<strong class="font-medium text-foreground">OP bank statements</strong> import as downloaded — no
+				template needed. Galene keeps the entry date, amount, recipient/payer, and description, and drops the
+				value date, codes, account numbers, references, messages, and filing ids. Choose the account below.
 			</p>
 			{#if data.accounts.length === 0}
 				<p class="mt-3 text-sm text-destructive">
@@ -128,6 +146,13 @@
 						class="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-primary-foreground"
 					/>
 				</label>
+				<Field
+					label="Import into account"
+					hint="Used for rows without an account, such as every row of an OP statement."
+					class="max-w-sm"
+				>
+					<Select name="account" bind:value={importAccount} items={accountItems} />
+				</Field>
 				<fieldset class="rounded-md border border-border p-3">
 					<legend class="px-1 text-sm font-medium">If a name isn’t in Galene yet</legend>
 					<div class="mt-1 flex flex-col gap-2 text-sm">
@@ -162,6 +187,7 @@
 						· {data.preview.skippedCount} already imported (skipped)
 					{/if}
 				{:else}
+					{#if data.preview.bank}Format: {data.preview.bank} bank statement.{/if}
 					{data.preview.okCount} ready to import
 				{/if}
 				{#if data.preview.errorCount > 0}

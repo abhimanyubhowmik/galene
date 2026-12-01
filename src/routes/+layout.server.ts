@@ -1,7 +1,9 @@
 import { getSetting } from '$lib/server/finance';
+import { getMoneyFormat } from '$lib/server/moneyFormat';
 import { getThemeSetting, resolveTheme } from '$lib/server/themes';
 import { themeBaseSlug, themeToCss } from '$lib/themes';
 import { EMBLEM_ICON_KEY, normalizeBrandingIcon } from '$lib/icons';
+import { DEFAULT_MONEY_FORMAT } from '$lib/money';
 
 const DEFAULT_BRANDING = { name: 'Galene', icon: EMBLEM_ICON_KEY };
 
@@ -10,7 +12,7 @@ export function load({ locals, depends }) {
 	depends('settings');
 	if (!locals.user) {
 		// No session (e.g. /login): show the instance defaults.
-		return { branding: { ...DEFAULT_BRANDING }, theme: null };
+		return { branding: { ...DEFAULT_BRANDING }, theme: null, money: DEFAULT_MONEY_FORMAT.id };
 	}
 	const userId = locals.user.id;
 	const name = (getSetting(userId, 'app_name') ?? '').trim() || DEFAULT_BRANDING.name;
@@ -27,6 +29,8 @@ export function load({ locals, depends }) {
 			base: themeBaseSlug(theme),
 			// css: inlined in <head> so first paint does not wait on /theme.css
 			css: themeToCss(theme)
-		}
+		},
+		// money_format preset id; the browser formats amounts with it
+		money: getMoneyFormat(userId).id
 	};
 }

@@ -7,6 +7,27 @@ description: Per-category limits and the rules that categorize new transactions.
 
 Budgets are per-category limits — week, month, or year — with current-period progress shown on the Budget page. The Spent amount on each row links to Transactions filtered to that category and period (including split allocations). Spending is also drawn against the budget line in Trends. On Trends the line is one continuous stroke through each period, thinner than the bars, with a dot where it meets each bar. The chart does not print the budget amount. Hover or tap a dot to see that period's budget. Click a bar to list the transactions in that period, and open the same range on the Transactions page. When a category has spending and no budget yet, Trends can create one at the average spent per period in the current range. Saving it opens the Budget page. Transfer categories are excluded from budgets by default; see [Categories & cashflow](/features/categories-cashflow/).
 
+### Spending by category
+
+The top of the Budget page has two pie charts of where your money went in one calendar month, with ← → to step between months:
+
+- **By category**: each transaction counts toward its own category.
+- **Share of income**: subcategories add up into their top-level category, and the pie is the month's income. What you didn't spend is savings: it is added to a top-level category named **Savings** if you have one (money you moved to savings already counts there), otherwise it is a **Saved** slice. The line above the pie says what percent of income you saved. Income is money in that is uncategorized or in an income category; refunds and transfers don't count. When you spent more than you earned, the pie shows shares of spending instead. Make parents such as **Needs**, **Wants**, **Savings**, and **Travel** in Settings → Categories and put categories under them. Until some category has a parent, this chart shows how to set that up instead.
+
+Each slice is outgoing amounts only (refunds are not subtracted). Uncategorized spending is its own slice, and transfers are left out. Up to six slices are drawn; smaller ones fold into **Other**, and the table lists what Other holds. The table beside each chart gives every slice's amount and share. Click a slice or a name to open those transactions.
+
+## Home and Calendar
+
+- The **Needs & wants** widget on Home is the Share of income chart for this month (its filter can switch to this week, this year, or all time).
+- The **Top merchants** widget on Home ranks the merchants you paid the most, adding up every payment to each. It counts outgoing amounts and leaves out transfers. Spellings that differ only in case or spacing count as one merchant. Its filter picks the window (this week, this month by default, this year, or all time) and how many merchants to list. Click a merchant to open its transactions. Recent transactions and Upcoming scheduled are still under **Add widget**.
+- **Choosing a month on Home**: the **Month** widget (and Top merchants when it shows a month) has ← → arrows. The month is shared: Month, Top merchants, Needs & wants, and Budgets all switch together, and Spending trends draws that month's bar darker with a bold label. *This month* goes back.
+- **Budget page month**: budgets repeat every period. The ← → arrows at the top of the Budget page check every budget against the chosen month (a weekly budget against that month's last week; a yearly one against that year), and the header counts how many are over. Both pie charts follow the same month.
+- **Groups include their subcategories**: filtering Transactions by a parent category such as **Needs** lists the transactions in all its subcategories, and a budget on a parent counts everything under it.
+- **Calendar heat map**: month-grid days are shaded by how much you spent, from light (little) to dark blue (the month's biggest spending day). A square-root scale keeps ordinary days visible next to a rent day. The legend shows the scale and the biggest day's amount.
+- The default Home layout: **This month** and **Accounts & balances** first, then **Top merchants** and **Spending trends**, then Needs & wants, Budgets, and Notifications.
+- **Merchant logos** appear beside merchants on Transactions, Top merchants, and Recent transactions. They are stored in Galene's database and matched like rules (merchant contains a brand's pattern), so pages never fetch logos from other sites. Merchants without a logo show their initial. **Settings → Merchant logos** lists the merchants that still need one (most transactions first) and every logo with the merchant names it matches. Add or replace a logo by uploading any image; the browser scales it to a small square PNG before it is sent, and only PNGs are stored. Logo uploads are turned off on the public demo.
+- The **Calendar** month grid shows one number per day: what you spent that day. Income and transfers are left out. Click a day to open its transactions. The narrow-screen agenda view still lists each transaction and scheduled item, and **Hide actuals** applies only there.
+
 ## Rules
 
 Categorization rules match transactions and apply a category and/or tags. Rules run automatically on new imports from bank sync, and can be applied to existing transactions.
