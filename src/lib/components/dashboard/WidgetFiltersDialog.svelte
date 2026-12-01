@@ -88,12 +88,22 @@
 			label: t.charAt(0).toUpperCase() + t.slice(1)
 		}))
 	]);
-	const periodItems = $derived([
-		{ value: '', label: 'All periods' },
-		{ value: 'week', label: 'Week' },
-		{ value: 'month', label: 'Month' },
-		{ value: 'year', label: 'Year' }
-	]);
+	// Budgets filter by a budget's period; Top merchants and Needs & wants add up a time window.
+	const periodItems = $derived(
+		widget.type === 'merchants' || widget.type === 'groups'
+			? [
+					{ value: '', label: 'All time' },
+					{ value: 'week', label: 'This week' },
+					{ value: 'month', label: 'This month' },
+					{ value: 'year', label: 'This year' }
+				]
+			: [
+					{ value: '', label: 'All periods' },
+					{ value: 'week', label: 'Week' },
+					{ value: 'month', label: 'Month' },
+					{ value: 'year', label: 'Year' }
+				]
+	);
 
 	// A hand-edited layout could carry a value outside the preset list; keep it
 	// selectable rather than silently showing the placeholder.

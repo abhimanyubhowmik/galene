@@ -36,15 +36,32 @@ These columns are the import template and the default export header. Unchecked c
 | --- | --- | --- |
 | `date` | yes | See date formats below. Export writes `YYYY-MM-DD`. |
 | `account` | yes | Match an existing account name (case-insensitive), or create if opted in. Export writes the account name. |
-| `amount` | yes | Dollars; **negative = expense**, **positive = income**. Export uses the same signs. |
+| `amount` | yes | **Negative = expense**, **positive = income**. Import reads US (`1,234.56`) and European (`1.234,56`, `1 234,56`) numbers, with or without `$`, `€`, or `£`; see [amount formats](#amount-formats). Export writes `1234.56` (dot decimal, no symbol) and the same signs. |
 | `merchant` | no | Payee / description. Empty when unset. |
 | `notes` | no | Free text. Empty when unset. |
 | `category` | no | Existing category name, or create if opted in (type from amount sign). Empty when uncategorized. |
-| `tags` | no | Names separated by `;` or `\|` on import. Export joins existing tag names with `;`. Empty when there are none. |
+| `tags` | no | Names separated by `;` or `\|` on import (`\|` in a semicolon-separated file). Export joins existing tag names with `;`. Empty when there are none. |
 
 Header aliases such as `payee` → merchant and `account_name` → account are accepted on import.
 
 A file exported from Galene can be re-imported when the accounts, categories, and tags already exist. Turn create-if-missing off to confirm the preview does not invent column errors on well-formed rows.
+
+## OP bank statements
+
+A CSV statement downloaded from OP imports as is, with English (`EntryDate;ValueDate;Amount EUR;…`) or Finnish (`Kirjauspäivä;Arvopäivä;Määrä EUROA;…`) headers. Galene keeps four columns and drops the rest before anything is stored:
+
+| OP column | Galene |
+| --- | --- |
+| `EntryDate` | date |
+| `Amount EUR` | amount |
+| `Recipient/Payer` | merchant (the description when it is blank, e.g. bank fees) |
+| `Description` | notes (e.g. `CARD PAYMENT`) |
+
+Value date, code, recipient account number, recipient bank, reference, message, and filing id are ignored. The statement has no account column, so choose **Import into account** on the upload step. Files saved as Latin-1 (Windows-1252), common for Finnish bank exports, are read correctly.
+
+## Separators
+
+Columns can be separated by commas, semicolons, or tabs. Galene picks the separator from the header row, so a CSV saved by Excel or Numbers in a region with a decimal comma (most of Europe), which uses `;`, imports as is. Excel's optional first line `sep=;` is also understood. In a semicolon-separated file, separate tags with `|`, or put the tags cell in quotes.
 
 ## Date formats
 
@@ -54,6 +71,7 @@ Accepted on import and normalized to `YYYY-MM-DD` in the preview:
 - `YYYY/MM/DD`
 - US `M/D/YYYY` or `MM/DD/YYYY` (also `-` instead of `/`)
 - US two-digit year `M/D/YY` (00–69 → 2000–2069, 70–99 → 1970–1999)
+- Day first with dots: `D.M.YYYY` or `DD.MM.YYYY`, and two-digit `DD.MM.YY` (same year rule). Dotted dates are always read day first, so `02.10.2026` is 2 October.
 
 Invalid or ambiguous-looking calendar dates are rejected with a per-row error.
 
@@ -67,6 +85,15 @@ On the upload step, checkboxes control whether unknown names become new records 
 
 If a checkbox is off, unknown names are **errors** on that row (row skipped). The preview lists everything that will be created before you commit.
 
+## Amount formats
+
+Import never converts between currencies: the number is stored as written, and **Settings → Appearance → Currency** only changes how it is shown.
+
+- `12,50` and `12.50` both mean 12.50. `1,234.56` and `1.234,56` both mean 1234.56. Spaces and `'` are read as thousands separators.
+- A lone separator followed by exactly three digits, such as `1.234` or `1,234`, could mean either. Galene reads it with the decimal mark of your currency format: `1.234` is 1234 with a euro format like `1.234,56 €`, and 1.234 with US dollars.
+- A leading or trailing minus (`-12,50`, `12,50-`) and accounting parentheses (`(12.50)`) are negative.
+- Malformed numbers such as `1.234.56` are a per-row error instead of a guess.
+
 ## OFX and QFX
 
 Bank and credit-card statement files (`.ofx` and `.qfx`) use the same upload, preview, and confirm steps. QFX is the same statement format with a different extension.
@@ -74,7 +101,7 @@ Bank and credit-card statement files (`.ofx` and `.qfx`) use the same upload, pr
 | OFX field | Galene |
 | --- | --- |
 | `DTPOSTED` | Transaction date (`YYYYMMDD…` → `YYYY-MM-DD`) |
-| `TRNAMT` | Signed amount: **negative = expense**, **positive = income** |
+| `TRNAMT` | Signed amount: **negative = expense**, **positive = income**. A dot is the decimal mark (the OFX standard); a comma works too. |
 | `NAME`, else `MEMO` | Merchant |
 | `MEMO` when `NAME` is set | Notes |
 | `BANKID` + `ACCTID` (or `ACCTID` alone) | Account name |

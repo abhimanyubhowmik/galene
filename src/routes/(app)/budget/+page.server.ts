@@ -3,22 +3,51 @@ import {
 	deleteBudget,
 	getBudgets,
 	getCategories,
+	incomeShares,
+	monthBounds,
+	monthRefDate,
 	resolveCategoryFromForm,
-	saveBudget
+	saveBudget,
+	shiftMonth,
+	spendingByCategory
 } from '$lib/server/finance';
 import { parseAmountToCents } from '$lib/utils';
 import type { Budget } from '$lib/types';
 
-export function load({ locals }) {
+export function load({ locals, url }) {
 	const userId = locals.user!.id;
 	const categories = getCategories(userId);
+
+	// The page shows one calendar month, ?month=YYYY-MM (default: this month).
+	const now = new Date();
+	const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+	const monthParam = url.searchParams.get('month') ?? '';
+	const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam) ? monthParam : thisMonth;
+	const { from, to } = monthBounds(month);
+
+	// Budgets apply every period; checked against the period in the chosen
+	// month (a weekly budget: its last week, or this week in the current month).
+	const ref = monthRefDate(month, now);
 	const budgets = getBudgets(userId).map((b) => {
-		const { from, to, spentCents } = budgetPeriodSpend(userId, b.category_id, b.period);
-		return { ...b, spentCents, from, to };
+		const period = budgetPeriodSpend(userId, b.category_id, b.period, ref);
+		return { ...b, spentCents: period.spentCents, from: period.from, to: period.to };
 	});
+
 	return {
 		budgets,
-		categories
+		categories,
+		spending: {
+			month,
+			thisMonth,
+			prevMonth: shiftMonth(month, -1),
+			nextMonth: shiftMonth(month, 1),
+			from,
+			to,
+			byCategory: spendingByCategory(userId, from, to),
+			byGroup: incomeShares(userId, from, to),
+			// The group pie only differs once some category sits under a parent.
+			hasGroups: categories.some((c) => c.parent_id != null)
+		}
 	};
 }
 

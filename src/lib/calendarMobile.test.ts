@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import {
 	addDaysIso,
 	dayCardDateLabel,
+	dayExpenseCents,
+	heatPercent,
 	dayTotalLabel,
 	defaultSelectedIso,
 	dowShort,
@@ -50,6 +52,37 @@ describe('defaultSelectedIso', () => {
 	});
 	test('falls back to 1st when today outside month', () => {
 		expect(defaultSelectedIso('2026-09', '2026-10-06')).toBe('2026-09-01');
+	});
+});
+
+describe('heatPercent', () => {
+	test('the biggest day is full, nothing spent is no fill', () => {
+		expect(heatPercent(54734, 54734)).toBe(100);
+		expect(heatPercent(0, 54734)).toBe(0);
+		expect(heatPercent(500, 0)).toBe(0);
+	});
+
+	test('small days still get a visible tint (square root)', () => {
+		// 1% of the biggest day: sqrt(0.01) = 0.1, so 12 + 8.8 ≈ 21.
+		expect(heatPercent(547, 54734)).toBe(21);
+		expect(heatPercent(13684, 54734)).toBe(56); // a quarter: halfway up
+	});
+});
+
+describe('dayExpenseCents', () => {
+	test('adds up outgoing amounts only, as positive cents', () => {
+		expect(
+			dayExpenseCents([
+				{ amount_cents: -1590, category_type: 'expense' },
+				{ amount_cents: -198, category_type: null },
+				{ amount_cents: 250000, category_type: 'income' }
+			])
+		).toBe(1788);
+	});
+
+	test('transfers and empty days count as nothing', () => {
+		expect(dayExpenseCents([{ amount_cents: -50000, category_type: 'transfer' }])).toBe(0);
+		expect(dayExpenseCents([])).toBe(0);
 	});
 });
 

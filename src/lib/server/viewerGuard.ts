@@ -17,7 +17,8 @@ const VIEWER_PAGES = new Set([
 ]);
 
 const VIEWER_GETS = new Set([
-	'/(app)/transactions/export.csv'
+	'/(app)/transactions/export.csv',
+	'/(app)/logos/[id]'
 ]);
 
 /** Form actions and API writes are refused for a viewer principal. */

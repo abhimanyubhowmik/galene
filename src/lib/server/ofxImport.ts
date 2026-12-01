@@ -151,7 +151,8 @@ export function parseOfx(text: string): OfxParseResult {
 			const fitId = tagValue(block, 'FITID');
 			const trntype = tagValue(block, 'TRNTYPE');
 			const payee = merchantOf(name, memo, trntype);
-			const amountCents = amountRaw ? parseAmountToCents(amountRaw) : null;
+			// TRNAMT has no grouping: "1.234" is 1.234 even for a comma-decimal user.
+			const amountCents = amountRaw ? parseAmountToCents(amountRaw, '.') : null;
 			transactions.push({
 				line: lineAt(body, scope.base + row.start),
 				fitId: fitId || null,

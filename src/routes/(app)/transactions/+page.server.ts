@@ -26,6 +26,7 @@ import {
 import { parseAmountToCents } from '$lib/utils';
 import { parseTransactionFilters } from '$lib/server/transactionFilters';
 import { scopedAccounts, scopedCategories, scopedTransactions, viewerScope } from '$lib/server/scopeQuery';
+import { withLogos } from '$lib/server/merchantLogos';
 import { countOpenSyncReviews } from '$lib/server/sync';
 import { unlockTransaction } from '$lib/server/reconcile';
 
@@ -35,8 +36,9 @@ export function load({ locals, url }) {
 	const userId = locals.user!.id;
 	const scope = viewerScope({ locals });
 	const filters = parseTransactionFilters(url, parseInt(getSetting(userId, 'tx_page_size') ?? '25', 10));
+	const result = scopedTransactions(userId, filters, scope);
 	return {
-		data: scopedTransactions(userId, filters, scope),
+		data: { ...result, items: withLogos(userId, result.items) },
 		filters,
 		viewer: locals.user?.role === 'viewer',
 		accounts: scopedAccounts(userId, scope),

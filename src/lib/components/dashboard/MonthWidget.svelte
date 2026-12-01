@@ -1,10 +1,13 @@
 <script lang="ts">
+	import MonthNav from './MonthNav.svelte';
 	import { formatMoney } from '$lib/utils';
 	import type { DashboardWidgetData } from '$lib/types';
 
 	type Data = Extract<DashboardWidgetData, { kind: 'month' }>;
 	let { data }: { data: Data } = $props();
 </script>
+
+<MonthNav month={data.month} thisMonth={data.thisMonth} />
 
 <div class="flex min-w-0 items-baseline justify-between gap-2">
 	<div class="min-w-0 flex-1">
@@ -24,6 +27,6 @@
 	</p>
 </div>
 
-<p class="mt-2 truncate text-xs text-muted-foreground" title="Last month ({data.prevLabel}): {formatMoney(data.prevIncomeCents)} in, {formatMoney(data.prevExpenseCents)} out">
-	Last month ({data.prevLabel}): {formatMoney(data.prevIncomeCents)} in, {formatMoney(data.prevExpenseCents)} out
+<p class="mt-2 truncate text-xs text-muted-foreground" title="Month before ({data.prevLabel}): {formatMoney(data.prevIncomeCents)} in, {formatMoney(data.prevExpenseCents)} out">
+	Month before ({data.prevLabel}): {formatMoney(data.prevIncomeCents)} in, {formatMoney(data.prevExpenseCents)} out
 </p>

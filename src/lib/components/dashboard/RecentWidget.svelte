@@ -1,4 +1,5 @@
 <script lang="ts">
+	import MerchantLogo from '$lib/components/MerchantLogo.svelte';
 	import { formatDate, formatMoney } from '$lib/utils';
 	import type { DashboardWidgetData } from '$lib/types';
 
@@ -15,10 +16,7 @@
 	<ul class="divide-y divide-border">
 		{#each data.items as tx (tx.id)}
 			<li class="flex min-w-0 items-center gap-3 py-2 first:pt-0 last:pb-0">
-				<span
-					class="size-2.5 shrink-0 rounded-full"
-					style="background: {tx.color ?? tx.category_color ?? 'transparent'}"
-				></span>
+				<MerchantLogo logoId={tx.logo_id} name={tx.merchant ?? tx.account_name} size="size-7" />
 				<div class="min-w-0 flex-1">
 					<p class="truncate text-sm font-medium">{tx.merchant ?? tx.account_name}</p>
 					<p class="truncate text-xs text-muted-foreground">

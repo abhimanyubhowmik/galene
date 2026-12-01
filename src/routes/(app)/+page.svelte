@@ -128,8 +128,9 @@
 			y: 0,
 			w: entry.w,
 			h: entry.h,
-			// The server fills per-type defaults on save; empty here is fine.
-			filters: {}
+			// The server fills per-type numeric defaults on save; a type can also
+			// start with its own filters (Top merchants: this month).
+			filters: { ...(entry.defaultFilters ?? {}) }
 		};
 		commit([...shown, w]);
 	}
@@ -264,6 +265,15 @@
 				return (f.kinds?.length ?? 0) > 0 || !!f.unreadOnly;
 			case 'trends':
 				return (f.categoryIds?.length ?? 0) > 0 || f.months !== 6;
+			case 'groups':
+				return f.period !== 'month';
+			case 'merchants':
+				return (
+					(f.accountIds?.length ?? 0) > 0 ||
+					(f.categoryIds?.length ?? 0) > 0 ||
+					f.period !== 'month' ||
+					f.limit !== 10
+				);
 		}
 	}
 </script>

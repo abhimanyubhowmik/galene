@@ -1,5 +1,7 @@
 /** Pure helpers for narrow Calendar D2 stack (#149). */
 
+import { formatMoney } from './money';
+
 export type WeekStart = 'sunday' | 'monday';
 
 export type CalendarDayCell = {
@@ -76,6 +78,31 @@ export function dayBookedCents(
 	return transactions.reduce((sum, t) => sum + t.amount_cents, 0);
 }
 
+/**
+ * What was spent on a day, as positive cents: outgoing amounts only, so
+ * income doesn't offset it, and transfers between your own accounts are
+ * left out (as in cashflow and the month summary).
+ */
+export function dayExpenseCents(
+	transactions: { amount_cents: number; category_type?: string | null }[]
+): number {
+	return transactions.reduce(
+		(sum, t) => (t.amount_cents < 0 && t.category_type !== 'transfer' ? sum - t.amount_cents : sum),
+		0
+	);
+}
+
+/**
+ * How strongly to color a day in the month grid, as a percent of the heat
+ * color mixed into the cell (0 = no fill). Normalized to the month's biggest
+ * spending day (100). Square root, so ordinary days still show next to a rent
+ * day; a day with any spending gets at least a light tint.
+ */
+export function heatPercent(spentCents: number, monthMaxCents: number): number {
+	if (spentCents <= 0 || monthMaxCents <= 0) return 0;
+	return Math.round(12 + 88 * Math.sqrt(Math.min(1, spentCents / monthMaxCents)));
+}
+
 /** Compact day total: booked sum, with " + sched" when scheduled items exist. */
 export function dayTotalLabel(
 	bookedCents: number,
@@ -86,19 +113,11 @@ export function dayTotalLabel(
 	if (hideActuals) {
 		return hasSched ? 'Scheduled' : '—';
 	}
-	const money = formatCentsCompact(bookedCents);
+	const money = formatMoney(bookedCents);
 	if (hasSched && bookedCents !== 0) return `${money} + sched`;
 	if (hasSched && bookedCents === 0) return scheduledCount === 1 ? 'Scheduled' : 'Scheduled';
 	if (bookedCents === 0 && !hasSched) return '—';
 	return money;
-}
-
-function formatCentsCompact(cents: number): string {
-	const sign = cents < 0 ? '-' : '';
-	return `${sign}$${(Math.abs(cents) / 100).toLocaleString('en-US', {
-		minimumFractionDigits: 2,
-		maximumFractionDigits: 2
-	})}`;
 }
 
 /** First schedule color on a day (for strip/mini dots), else null. */

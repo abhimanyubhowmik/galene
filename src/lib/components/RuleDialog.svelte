@@ -8,7 +8,7 @@
 	import Input from './ui/Input.svelte';
 	import { categoryPickerItems } from '$lib/categoryPicker';
 	import type { Account, CategorizationRule, Category, RuleCondition } from '$lib/types';
-	import { centsToDollars } from '$lib/utils';
+	import { centsToInput } from '$lib/utils';
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import { withPending } from '$lib/formPending';
 
@@ -16,8 +16,8 @@
 		return conds.map((c) => ({
 			field: c.field,
 			op: c.op,
-			value: c.field === 'amount' ? centsToDollars(Number(c.value)) : String(c.value ?? ''),
-			value2: c.value2 != null ? (c.field === 'amount' ? centsToDollars(Number(c.value2)) : String(c.value2)) : undefined
+			value: c.field === 'amount' ? centsToInput(Number(c.value)) : String(c.value ?? ''),
+			value2: c.value2 != null ? (c.field === 'amount' ? centsToInput(Number(c.value2)) : String(c.value2)) : undefined
 		}));
 	}
 

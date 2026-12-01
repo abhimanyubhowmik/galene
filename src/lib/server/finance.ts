@@ -10,6 +10,7 @@ import { scopeAccountIds, scopeDateRange } from './advisor';
 import { monthLabel, parseAmountToCents } from '../utils';
 import { conditionMatches } from '../conditionMatch';
 import { normalizeMerchant } from '../merchantNormalize';
+import type { SpendingRow } from '../spendingPie';
 import type {
 	Account,
 	AccountType,
@@ -270,7 +271,7 @@ function excludeBalanceAdjustment(categoryIdExpr: string): string {
 export function getCategories(userId: number): Category[] {
 	const rows = db()
 		.query(
-			'SELECT id, name, type, parent_id, color, is_transfer, system_kind FROM categories WHERE user_id = ? ORDER BY name'
+			'SELECT id, name, type, parent_id, color, is_transfer, system_kind, transfer_account_id FROM categories WHERE user_id = ? ORDER BY name'
 		)
 		.all(userId) as {
 			id: number;
@@ -280,6 +281,7 @@ export function getCategories(userId: number): Category[] {
 			color: string | null;
 			is_transfer: number;
 			system_kind: string | null;
+			transfer_account_id: number | null;
 		}[];
 	return rows.map((r) => ({
 		id: r.id,
@@ -287,7 +289,8 @@ export function getCategories(userId: number): Category[] {
 		type: categoryTypeFromRow(r.type, r.is_transfer),
 		parent_id: r.parent_id,
 		color: r.color,
-		system_kind: r.system_kind
+		system_kind: r.system_kind,
+		transfer_account_id: r.is_transfer ? r.transfer_account_id : null
 	}));
 }
 
@@ -555,9 +558,18 @@ export function deleteAccountWithTransactions(userId: number, accountId: number)
 export function saveCategory(
 	userId: number,
 	id: number | null,
-	data: { name: string; type: CategoryType; parent_id: number | null; color: string | null }
+	data: {
+		name: string;
+		type: CategoryType;
+		parent_id: number | null;
+		color: string | null;
+		/** Transfer categories only: the account the money moves into (adds mirror transactions there). */
+		transfer_account_id?: number | null;
+	}
 ) {
 	const fields = categoryDbFields(data.type);
+	const target = data.type === 'transfer' ? (data.transfer_account_id ?? null) : null;
+	if (target != null) assertOwnedAccount(userId, target);
 	if (id) {
 		const existing = db()
 			.query('SELECT system_kind FROM categories WHERE id = ? AND user_id = ?')
@@ -567,16 +579,16 @@ export function saveCategory(
 		}
 		db()
 			.query(
-				'UPDATE categories SET name = ?, type = ?, parent_id = ?, color = ?, is_transfer = ? WHERE id = ? AND user_id = ?'
+				'UPDATE categories SET name = ?, type = ?, parent_id = ?, color = ?, is_transfer = ?, transfer_account_id = ? WHERE id = ? AND user_id = ?'
 			)
-			.run(data.name, fields.type, data.parent_id, data.color ?? null, fields.is_transfer, id, userId);
+			.run(data.name, fields.type, data.parent_id, data.color ?? null, fields.is_transfer, target, id, userId);
 	} else {
 		try {
 			db()
 				.query(
-					'INSERT INTO categories (user_id, name, type, parent_id, color, is_transfer) VALUES (?, ?, ?, ?, ?, ?)'
+					'INSERT INTO categories (user_id, name, type, parent_id, color, is_transfer, transfer_account_id) VALUES (?, ?, ?, ?, ?, ?, ?)'
 				)
-				.run(userId, data.name, fields.type, data.parent_id, data.color ?? null, fields.is_transfer);
+				.run(userId, data.name, fields.type, data.parent_id, data.color ?? null, fields.is_transfer, target);
 		} catch {
 			throw new Error('A category with that name already exists.');
 		}
@@ -590,6 +602,7 @@ export function saveCategory(
 		id ? 'updated' : 'created',
 		rowById('categories', userId, savedId, 'id, name, type')
 	);
+	reconcileTransferMirrors(userId);
 }
 
 /** Collect subcategory ids under `id` (depth-first), same user only. */
@@ -726,6 +739,7 @@ export function deleteCategory(userId: number, id: number, reassignTo: number | 
 		d.run('ROLLBACK');
 		throw error;
 	}
+	reconcileTransferMirrors(userId);
 }
 
 export function saveTag(userId: number, id: number | null, name: string) {
@@ -915,9 +929,11 @@ export function getTransactions(
 		params.push(...f.accountIds);
 	}
 	if (f.categoryIds.length > 0) {
+		// A parent category (a group such as Needs) includes its subcategories.
+		const categoryIds = [...new Set(f.categoryIds.flatMap((id) => [id, ...categoryDescendantIds(userId, id)]))];
 		// Parent category, or a split allocation in one of the selected categories.
 		// Unsplit rows use t.category_id; split rows use transaction_splits (same as categoryAmountInPeriod).
-		const placeholders = f.categoryIds.map(() => '?').join(',');
+		const placeholders = categoryIds.map(() => '?').join(',');
 		where.push(
 			`(
 				(t.category_id IN (${placeholders}) AND NOT EXISTS (
@@ -929,7 +945,7 @@ export function getTransactions(
 				)
 			)`
 		);
-		params.push(...f.categoryIds, ...f.categoryIds);
+		params.push(...categoryIds, ...categoryIds);
 	}
 	if (f.tagIds.length > 0) {
 		where.push(
@@ -969,12 +985,14 @@ export function getTransactions(
 		where.push('(lower(t.merchant) LIKE ? OR lower(t.notes) LIKE ?)');
 		params.push(q, q);
 	}
+	// Date filters follow the month a transaction counts in (period_date), so a
+	// chart's drill-down lists the same rows the chart added up.
 	if (f.dateFrom) {
-		where.push('t.date >= ?');
+		where.push('COALESCE(t.period_date, t.date) >= ?');
 		params.push(f.dateFrom);
 	}
 	if (f.dateTo) {
-		where.push('t.date <= ?');
+		where.push('COALESCE(t.period_date, t.date) <= ?');
 		params.push(f.dateTo);
 	}
 	switch (f.amountOp) {
@@ -1006,7 +1024,7 @@ export function getTransactions(
 	const rows = db()
 		.query(
 			`SELECT t.id, t.account_id, t.category_id, t.date, t.amount_cents, t.merchant, t.notes, t.color,
-			        t.pending, t.pending_transaction_id, t.pending_last_seen_at, t.cleared, t.reconciled_at,
+			        t.pending, t.pending_transaction_id, t.pending_last_seen_at, t.cleared, t.reconciled_at, t.period_date, t.transfer_source_id,
 			        a.name AS account_name, c.name AS category_name, c.color AS category_color,
 			        CASE WHEN c.id IS NULL THEN NULL WHEN c.is_transfer = 1 THEN 'transfer' ELSE c.type END AS category_type
 			 FROM transactions t
@@ -1069,6 +1087,11 @@ export interface TransactionInput {
 	notes: string | null;
 	color: string | null;
 	tags: number[];
+	/**
+	 * First of the month it counts in, when not its own month (e.g. rent paid
+	 * early). null clears it; undefined (API, imports) leaves it as it is.
+	 */
+	periodDate?: string | null;
 }
 
 /**
@@ -1088,6 +1111,9 @@ export function transactionInputFromForm(userId: number, form: FormData): { inpu
 	const merchant = String(form.get('merchant') ?? '').trim() || null;
 	const notes = String(form.get('notes') ?? '').trim() || null;
 	const color = String(form.get('color') ?? '').trim() || null;
+	// "Counts in" month (YYYY-MM). Empty, or the transaction's own month, means its own date.
+	const periodMonth = String(form.get('period_month') ?? '').trim();
+	if (periodMonth && !/^\d{4}-(0[1-9]|1[0-2])$/.test(periodMonth)) return { error: 'Choose a valid month to count it in.' };
 
 	if (amount === null || amount === 0) return { error: 'Enter a valid, non-zero amount.' };
 	if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: 'Enter a valid date.' };
@@ -1122,7 +1148,8 @@ export function transactionInputFromForm(userId: number, form: FormData): { inpu
 			merchant,
 			notes,
 			color,
-			tags: tagIds
+			tags: tagIds,
+			periodDate: periodMonth && periodMonth !== date.slice(0, 7) ? `${periodMonth}-01` : null
 		}
 	};
 }
@@ -1140,6 +1167,7 @@ export function saveTransaction(userId: number, input: TransactionInput) {
 			.query(
 				`UPDATE transactions
 				 SET account_id = ?, category_id = ?, date = ?, amount_cents = ?, merchant = ?, notes = ?, color = ?,
+				     period_date = CASE WHEN ? THEN ? ELSE period_date END,
 				     updated_at = datetime('now')
 				 WHERE id = ? AND user_id = ?`
 			)
@@ -1151,6 +1179,8 @@ export function saveTransaction(userId: number, input: TransactionInput) {
 				input.merchant,
 				input.notes,
 				input.color ?? null,
+				input.periodDate !== undefined ? 1 : 0,
+				input.periodDate ?? null,
 				input.id,
 				userId
 			);
@@ -1158,16 +1188,27 @@ export function saveTransaction(userId: number, input: TransactionInput) {
 	} else {
 		const result = db()
 			.query(
-				`INSERT INTO transactions (user_id, account_id, category_id, date, amount_cents, merchant, notes, color)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+				`INSERT INTO transactions (user_id, account_id, category_id, date, amount_cents, merchant, notes, color, period_date)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
 			)
-			.run(userId, input.account, input.category, input.date, amountCents, input.merchant, input.notes, input.color ?? null);
+			.run(
+				userId,
+				input.account,
+				input.category,
+				input.date,
+				amountCents,
+				input.merchant,
+				input.notes,
+				input.color ?? null,
+				input.periodDate ?? null
+			);
 		const newId = Number(result.lastInsertRowid);
 		setTransactionTags(userId, newId, tagIds);
 		input.id = newId;
 	}
 	// Auto-categorization: only fills in a missing category, never overrides an explicit one.
 	if (input.category == null && input.id) applyCategorizationRules(userId, input.id);
+	reconcileTransferMirrors(userId);
 	if (input.id) {
 		emitChange(
 			userId,
@@ -1218,6 +1259,78 @@ export function bulkSetCategory(userId: number, ids: number[], categoryId: numbe
 	db()
 		.query(`DELETE FROM transaction_splits WHERE transaction_id IN (${owned.map(() => '?').join(',')})`)
 		.run(...owned);
+	reconcileTransferMirrors(userId);
+}
+
+/**
+ * Keep transfer mirrors in step with their sources. A transaction on account
+ * A in a transfer category whose transfer_account_id is B gets one mirror on
+ * B: same date and category, opposite amount, "Transfer from A" (or "to A"
+ * when money comes back). So moving money into savings raises the savings
+ * balance without counting as spending or income anywhere.
+ *
+ * Idempotent and cheap; called after every write that can change a
+ * category, amount, or date (and once per user at startup). Mirrors are
+ * Galene's: edits to one are put back on the next reconcile, and it goes
+ * away when its source is deleted (FK cascade) or recategorized.
+ */
+export function reconcileTransferMirrors(userId: number): void {
+	const d = db();
+	const active = d
+		.query(
+			`SELECT EXISTS (SELECT 1 FROM categories WHERE user_id = ? AND is_transfer = 1 AND transfer_account_id IS NOT NULL)
+			     OR EXISTS (SELECT 1 FROM transactions WHERE user_id = ? AND transfer_source_id IS NOT NULL) AS a`
+		)
+		.get(userId, userId) as { a: number };
+	if (!active.a) return;
+	const label = `CASE WHEN s.amount_cents < 0 THEN 'Transfer from ' ELSE 'Transfer to ' END || a.name`;
+	// A source: a non-mirror in a transfer category that targets another account.
+	const qualifies = `c.is_transfer = 1 AND c.transfer_account_id IS NOT NULL AND c.transfer_account_id <> s.account_id
+	                   AND s.transfer_source_id IS NULL`;
+	// A savepoint, not BEGIN: callers may already be inside a transaction.
+	d.run('SAVEPOINT transfer_mirrors');
+	try {
+		// Mirrors whose source no longer qualifies, or that sit on the wrong account.
+		d.query(
+			`DELETE FROM transactions
+			 WHERE user_id = ? AND transfer_source_id IS NOT NULL
+			   AND NOT EXISTS (
+			     SELECT 1 FROM transactions s JOIN categories c ON c.id = s.category_id
+			     WHERE s.id = transactions.transfer_source_id AND s.user_id = transactions.user_id
+			       AND ${qualifies} AND c.transfer_account_id = transactions.account_id)`
+		).run(userId);
+		// Mirrors that drifted from their source.
+		d.query(
+			`UPDATE transactions
+			 SET date = s.date, amount_cents = -s.amount_cents, category_id = s.category_id,
+			     period_date = s.period_date, merchant = ${label}, updated_at = datetime('now')
+			 FROM transactions AS s JOIN accounts AS a ON a.id = s.account_id
+			 WHERE transactions.user_id = ? AND transactions.transfer_source_id = s.id
+			   AND (transactions.date IS NOT s.date OR transactions.amount_cents IS NOT -s.amount_cents
+			        OR transactions.category_id IS NOT s.category_id OR transactions.period_date IS NOT s.period_date
+			        OR transactions.merchant IS NOT (${label}))`
+		).run(userId);
+		// Sources without a mirror yet.
+		d.query(
+			`INSERT INTO transactions (user_id, account_id, category_id, date, amount_cents, merchant, period_date, transfer_source_id)
+			 SELECT s.user_id, c.transfer_account_id, s.category_id, s.date, -s.amount_cents, ${label}, s.period_date, s.id
+			 FROM transactions s
+			 JOIN categories c ON c.id = s.category_id
+			 JOIN accounts a ON a.id = s.account_id
+			 WHERE s.user_id = ? AND ${qualifies}
+			   AND NOT EXISTS (SELECT 1 FROM transactions m WHERE m.transfer_source_id = s.id)`
+		).run(userId);
+		d.run('RELEASE transfer_mirrors');
+	} catch (error) {
+		d.run('ROLLBACK TO transfer_mirrors');
+		d.run('RELEASE transfer_mirrors');
+		throw error;
+	}
+}
+
+/** Startup heal: reconcile every user's transfer mirrors (e.g. after a restore or a direct database edit). */
+export function reconcileAllTransferMirrors(): void {
+	for (const u of db().query('SELECT id FROM users').all() as { id: number }[]) reconcileTransferMirrors(u.id);
 }
 
 /** All transactions in [from, to) with tags and splits attached. */
@@ -1270,7 +1383,7 @@ export function getHomeSummary(userId: number): HomeSummary {
 			`SELECT COALESCE(SUM(t.amount_cents), 0) AS s
 			 FROM transactions t
 			 LEFT JOIN categories c ON c.id = t.category_id
-			 WHERE t.user_id = ? AND t.date >= ? AND t.date < ? AND t.amount_cents > 0
+			 WHERE t.user_id = ? AND COALESCE(t.period_date, t.date) >= ? AND COALESCE(t.period_date, t.date) < ? AND t.amount_cents > 0
 			   AND COALESCE(c.is_transfer, 0) = 0
 			   AND COALESCE(c.system_kind, '') != '${BALANCE_ADJUSTMENT_KIND}'`
 		)
@@ -1281,7 +1394,7 @@ export function getHomeSummary(userId: number): HomeSummary {
 			`SELECT COALESCE(SUM(-t.amount_cents), 0) AS s
 			 FROM transactions t
 			 LEFT JOIN categories c ON c.id = t.category_id
-			 WHERE t.user_id = ? AND t.date >= ? AND t.date < ? AND t.amount_cents < 0
+			 WHERE t.user_id = ? AND COALESCE(t.period_date, t.date) >= ? AND COALESCE(t.period_date, t.date) < ? AND t.amount_cents < 0
 			   AND COALESCE(c.is_transfer, 0) = 0
 			   AND COALESCE(c.system_kind, '') != '${BALANCE_ADJUSTMENT_KIND}'`
 		)
@@ -1311,11 +1424,11 @@ export function getHomeSummary(userId: number): HomeSummary {
 				  SELECT s.category_id AS cat_id, -s.amount_cents AS amt
 				  FROM transaction_splits s
 				  JOIN transactions t ON t.id = s.transaction_id
-				  WHERE t.user_id = ? AND t.date >= ? AND t.date < ? AND t.amount_cents < 0
+				  WHERE t.user_id = ? AND COALESCE(t.period_date, t.date) >= ? AND COALESCE(t.period_date, t.date) < ? AND t.amount_cents < 0
 				  UNION ALL
 				  SELECT t.category_id, t.amount_cents
 				  FROM transactions t
-				  WHERE t.user_id = ? AND t.date >= ? AND t.date < ? AND t.amount_cents < 0
+				  WHERE t.user_id = ? AND COALESCE(t.period_date, t.date) >= ? AND COALESCE(t.period_date, t.date) < ? AND t.amount_cents < 0
 				    AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.id)
 			 )
 			 LEFT JOIN categories c ON c.id = cat_id
@@ -1658,6 +1771,18 @@ export function deleteBudget(userId: number, id: number) {
 }
 
 /** [from, to) bounds of the current week (Monday start), month, or year. */
+/**
+ * A day inside `month` (YYYY-MM) to stand for it when asking for "the week /
+ * month / year containing": today in the current month, the last day of a
+ * past month, the first day of a future one.
+ */
+export function monthRefDate(month: string, now: Date = new Date()): Date {
+	const current = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+	const [y, m] = month.split('-').map(Number);
+	if (month === current) return now;
+	return month < current ? new Date(y, m, 0) : new Date(y, m - 1, 1);
+}
+
 export function currentPeriodBounds(period: Budget['period'], ref: Date = new Date()): { from: string; to: string } {
 	const y = ref.getFullYear();
 	const m = ref.getMonth() + 1;
@@ -1683,9 +1808,10 @@ export function currentPeriodBounds(period: Budget['period'], ref: Date = new Da
 export function budgetPeriodSpend(
 	userId: number,
 	categoryId: number,
-	period: Budget['period']
+	period: Budget['period'],
+	ref: Date = new Date()
 ): { from: string; to: string; spentCents: number } {
-	const { from, to } = currentPeriodBounds(period);
+	const { from, to } = currentPeriodBounds(period, ref);
 	const signed = categoryAmountInPeriod(userId, categoryId, from, to);
 	const spent = Math.max(0, -signed);
 	return { from, to, spentCents: Math.max(0, Math.round(spent)) };
@@ -1697,24 +1823,28 @@ export function budgetPeriodSpend(
  * Split amounts are stored positive, so the transaction's sign is applied here.
  */
 export function categoryAmountInPeriod(userId: number, categoryId: number, from: string, to: string): number {
+	// A parent category (a group such as Needs) includes its subcategories,
+	// so a budget on a group covers everything in it.
+	const ids = [categoryId, ...categoryDescendantIds(userId, categoryId)];
+	const inIds = `IN (${ids.map(() => '?').join(',')})`;
 	const splitRow = db()
 		.query(
 			`SELECT COALESCE(SUM(s.amount_cents * SIGN(t.amount_cents)), 0) AS s
 			 FROM transaction_splits s
 			 JOIN transactions t ON t.id = s.transaction_id
-			 WHERE t.user_id = ? AND t.date >= ? AND t.date < ? AND s.category_id = ?
+			 WHERE t.user_id = ? AND COALESCE(t.period_date, t.date) >= ? AND COALESCE(t.period_date, t.date) < ? AND s.category_id ${inIds}
 			   AND ${excludeBalanceAdjustment('s.category_id')}`
 		)
-		.get(userId, from, to, categoryId) as { s: number };
+		.get(userId, from, to, ...ids) as { s: number };
 	const txRow = db()
 		.query(
 			`SELECT COALESCE(SUM(t.amount_cents), 0) AS s
 			 FROM transactions t
-			 WHERE t.user_id = ? AND t.date >= ? AND t.date < ? AND t.category_id = ?
+			 WHERE t.user_id = ? AND COALESCE(t.period_date, t.date) >= ? AND COALESCE(t.period_date, t.date) < ? AND t.category_id ${inIds}
 			   AND ${excludeBalanceAdjustment('t.category_id')}
 			   AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.id)`
 		)
-		.get(userId, from, to, categoryId) as { s: number };
+		.get(userId, from, to, ...ids) as { s: number };
 	return splitRow.s + txRow.s;
 }
 
@@ -2504,6 +2634,7 @@ export function applyCategorizationRules(userId: number, txId: number) {
 					 WHERE id = ? AND category_id IS NULL AND reconciled_at IS NULL`
 				)
 				.run(rule.category_id, txId);
+			reconcileTransferMirrors(userId);
 			return;
 		}
 	}
@@ -2539,6 +2670,7 @@ export function backfillCategorizationRules(userId: number, ruleId?: number): nu
 			}
 		}
 	}
+	if (count > 0) reconcileTransferMirrors(userId);
 	return count;
 }
 
@@ -2652,6 +2784,7 @@ export function saveTransactionSplits(
 			`UPDATE transactions SET category_id = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ?`
 		)
 		.run(splits[0].categoryId, txId, userId);
+	reconcileTransferMirrors(userId);
 	emitChange(
 		userId,
 		'split',
@@ -2774,12 +2907,12 @@ export function categoryPartsInPeriod(
 				  SELECT s.category_id AS cat_id, s.amount_cents * SIGN(t.amount_cents) AS amt
 				  FROM transaction_splits s
 				  JOIN transactions t ON t.id = s.transaction_id
-				  WHERE t.user_id = ? AND t.date >= ? AND t.date < ?${accountFilter}
+				  WHERE t.user_id = ? AND COALESCE(t.period_date, t.date) >= ? AND COALESCE(t.period_date, t.date) < ?${accountFilter}
 				    AND ${excludeBalanceAdjustment('s.category_id')}
 				  UNION ALL
 				  SELECT t.category_id, t.amount_cents
 				  FROM transactions t
-				  WHERE t.user_id = ? AND t.date >= ? AND t.date < ?
+				  WHERE t.user_id = ? AND COALESCE(t.period_date, t.date) >= ? AND COALESCE(t.period_date, t.date) < ?
 				    AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.id)${accountFilter}
 				    AND ${excludeBalanceAdjustment('t.category_id')}
 			 )
@@ -2795,6 +2928,88 @@ export function categoryPartsInPeriod(
 		incomeCents: r.income_cents,
 		expenseCents: r.expense_cents
 	}));
+}
+
+/**
+ * Money spent per category in [from, to) (both null = all time), for the
+ * spending pies: outgoing amounts only (refunds aren't subtracted),
+ * split-aware, transfers left out. Uncategorized spending is one entry with
+ * categoryId null. Largest first.
+ *
+ * `byGroup` adds subcategories into their top-level category, so parents
+ * such as Needs / Wants / Savings / Travel act as groups. Without it each
+ * transaction counts toward its own category.
+ */
+export function spendingByCategory(
+	userId: number,
+	from: string | null,
+	to: string | null,
+	{ byGroup = false }: { byGroup?: boolean } = {}
+): SpendingRow[] {
+	const categories = new Map(getCategories(userId).map((c) => [c.id, c]));
+	const totals = new Map<number | null, number>();
+	for (const r of categoryPartsInPeriod(userId, from ?? '0000-01-01', to ?? '9999-12-31')) {
+		if (r.expenseCents >= 0) continue;
+		const cat = r.categoryId != null ? categories.get(r.categoryId) : undefined;
+		if (cat?.type === 'transfer') continue;
+		const top = byGroup && cat?.parent_id != null ? (categories.get(cat.parent_id) ?? cat) : cat;
+		const key = top?.id ?? null;
+		totals.set(key, (totals.get(key) ?? 0) - r.expenseCents);
+	}
+	return [...totals]
+		.map(([id, cents]) => {
+			const cat = id != null ? categories.get(id) : undefined;
+			return { categoryId: id, name: cat?.name ?? 'Uncategorized', color: cat?.color ?? null, cents: Math.round(cents) };
+		})
+		.sort((a, b) => b.cents - a.cents);
+}
+
+/**
+ * Where the period's income went, for the group pie: spending per group
+ * (see spendingByCategory with byGroup) plus what was left unspent.
+ *
+ * Income is money in that is uncategorized or in an income category; refunds
+ * (money back into an expense category) and transfers don't count. Unspent
+ * income is savings: it is added to the top-level category named "Savings"
+ * when there is one (money moved to savings already counts there), else it
+ * is its own "Saved" slice. When spending is more than income there is no
+ * savings slice and the shares are of spending.
+ */
+export function incomeShares(
+	userId: number,
+	from: string | null,
+	to: string | null
+): { rows: SpendingRow[]; incomeCents: number; savedCents: number; overspentCents: number } {
+	const categories = new Map(getCategories(userId).map((c) => [c.id, c]));
+	let incomeCents = 0;
+	for (const r of categoryPartsInPeriod(userId, from ?? '0000-01-01', to ?? '9999-12-31')) {
+		const cat = r.categoryId != null ? categories.get(r.categoryId) : undefined;
+		if (r.categoryId == null || cat?.type === 'income') incomeCents += r.incomeCents;
+	}
+	incomeCents = Math.round(incomeCents);
+
+	const rows = spendingByCategory(userId, from, to, { byGroup: true });
+	const spent = rows.reduce((s, r) => s + r.cents, 0);
+	const left = incomeCents - spent;
+	const savings = [...categories.values()].find(
+		(c) => c.parent_id == null && c.type !== 'transfer' && c.name.trim().toLowerCase() === 'savings'
+	);
+	let savingsRow = savings ? rows.find((r) => r.categoryId === savings.id) : undefined;
+	if (left > 0) {
+		if (savings && !savingsRow) {
+			savingsRow = { categoryId: savings.id, name: savings.name, color: savings.color, cents: 0 };
+			rows.push(savingsRow);
+		}
+		if (savingsRow) savingsRow.cents += left;
+		else rows.push({ categoryId: null, name: 'Saved', color: null, cents: left, saved: true });
+		rows.sort((a, b) => b.cents - a.cents);
+	}
+	return {
+		rows,
+		incomeCents,
+		savedCents: left > 0 ? (savingsRow?.cents ?? left) : (savingsRow?.cents ?? 0),
+		overspentCents: left < 0 ? -left : 0
+	};
 }
 
 /**

@@ -14,8 +14,9 @@ export function GET(event) {
 		return json(400, { error: 'amount_op must be one of: eq, between, gt, lt.' });
 	}
 	const amountOp = rawOp as '' | 'eq' | 'between' | 'gt' | 'lt';
-	const amountFrom = parseAmountToCents(p.get('amount_from') ?? '') ?? null;
-	const amountTo = parseAmountToCents(p.get('amount_to') ?? '') ?? null;
+	// Dot decimals for scripts, whatever the owner's money format.
+	const amountFrom = parseAmountToCents(p.get('amount_from') ?? '', '.') ?? null;
+	const amountTo = parseAmountToCents(p.get('amount_to') ?? '', '.') ?? null;
 	const page = Math.max(1, parseInt(p.get('page') ?? '1', 10) || 1);
 	const pageSize = Math.min(100, Math.max(1, parseInt(p.get('page_size') ?? '25', 10) || 25));
 

@@ -11,7 +11,7 @@
 	import Input from './ui/Input.svelte';
 	import MultiCombobox from './ui/MultiCombobox.svelte';
 	import Select from './ui/Select.svelte';
-	import { formatDate, formatMoney, parseAmountToCents, todayISO } from '$lib/utils';
+	import { centsToInput, formatDate, formatMoney, parseAmountToCents, todayISO } from '$lib/utils';
 	import { formatRepeat } from '$lib/calendarPillPopup';
 	import { categoryPickerItems } from '$lib/categoryPicker';
 	import type { Account, Category, RepeatUnit, Scheduled, Tag } from '$lib/types';
@@ -159,7 +159,7 @@
 			const cat = categories.find((c) => c.id === editing.category_id);
 			type = cat?.type === 'income' ? 'income' : 'expense';
 			name = editing.name;
-			amount = (Math.abs(editing.amount_cents) / 100).toFixed(2);
+			amount = centsToInput(Math.abs(editing.amount_cents));
 			startDate = editing.start_date;
 			accountId = editing.account_id ? String(editing.account_id) : '';
 			accountCreate = false;
@@ -178,7 +178,7 @@
 			const cat = prefill.category_id != null ? categories.find((c) => c.id === prefill.category_id) : undefined;
 			type = cat?.type === 'income' ? 'income' : 'expense';
 			name = prefill.name ?? '';
-			amount = prefill.amount_cents != null ? (Math.abs(prefill.amount_cents) / 100).toFixed(2) : '';
+			amount = prefill.amount_cents != null ? centsToInput(Math.abs(prefill.amount_cents)) : '';
 			startDate = prefill.start_date ?? prefillDate ?? todayISO();
 			accountId = prefill.account_id ? String(prefill.account_id) : '';
 			accountCreate = false;
@@ -322,7 +322,7 @@
 				<Input type="text" bind:value={name} placeholder="e.g. Rent, Netflix" required />
 			</Field>
 			<Field label="Amount">
-				<Input type="text" inputmode="decimal" bind:value={amount} placeholder="0.00" required autocomplete="off" />
+				<Input type="text" inputmode="decimal" bind:value={amount} placeholder={centsToInput(0)} required autocomplete="off" />
 			</Field>
 		</div>
 

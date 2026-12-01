@@ -3,13 +3,14 @@ import { WIDGET_CATALOG_LIST } from '$lib/dashboard';
 import { computeDashboardData, getDashboardLayout } from '$lib/server/dashboard';
 import { getAccounts, getCategories, getTags } from '$lib/server/finance';
 
-export function load({ locals, depends }) {
+export function load({ locals, depends, url }) {
 	depends('settings');
 	const userId = locals.user!.id;
 	const layout = getDashboardLayout(userId);
 	return {
 		layout,
-		widgets: computeDashboardData(userId, layout),
+		// ?month=YYYY-MM: the month the widgets show (default: this month).
+		widgets: computeDashboardData(userId, layout, url.searchParams.get('month')),
 		catalog: WIDGET_CATALOG_LIST,
 		// The filter dialogs need the full pick lists; the (app) layout fetches
 		// its own copies for the TopNav, so the page loads its own.

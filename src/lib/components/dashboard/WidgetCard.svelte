@@ -1,6 +1,8 @@
 <script lang="ts">
 	import BalancesWidget from './BalancesWidget.svelte';
 	import BudgetsWidget from './BudgetsWidget.svelte';
+	import GroupsWidget from './GroupsWidget.svelte';
+	import MerchantsWidget from './MerchantsWidget.svelte';
 	import MonthWidget from './MonthWidget.svelte';
 	import NotificationsWidget from './NotificationsWidget.svelte';
 	import RecentWidget from './RecentWidget.svelte';
@@ -235,6 +237,10 @@
 			<BalancesWidget {data} />
 		{:else if data.kind === 'recent'}
 			<RecentWidget {data} />
+		{:else if data.kind === 'merchants'}
+			<MerchantsWidget {data} />
+		{:else if data.kind === 'groups'}
+			<GroupsWidget {data} />
 		{:else if data.kind === 'upcoming'}
 			<UpcomingWidget {data} />
 		{:else if data.kind === 'budgets'}

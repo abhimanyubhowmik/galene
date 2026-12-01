@@ -7,6 +7,7 @@
 	import AddTransactionDialog from '$lib/components/AddTransactionDialog.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import CategoryCell from '$lib/components/CategoryCell.svelte';
+	import MerchantLogo from '$lib/components/MerchantLogo.svelte';
 	import { categoryPickerItems } from '$lib/categoryPicker';
 	import Checkbox from '$lib/components/ui/Checkbox.svelte';
 	import Dialog from '$lib/components/ui/Dialog.svelte';
@@ -70,6 +71,13 @@
 	let dateTo = $state(untrack(() => data.filters.dateTo ?? ''));
 	// Svelte 5 ignores a one-way `value` on <select>; bind instead.
 	let pageSizeSel = $state(untrack(() => String(data.filters.pageSize)));
+
+	/** "Nov 2026" when a transaction counts in another month than its date (e.g. rent paid early). */
+	function countsIn(tx: Transaction): string | null {
+		if (!tx.period_date || tx.period_date.slice(0, 7) === tx.date.slice(0, 7)) return null;
+		const [y, m] = tx.period_date.split('-').map(Number);
+		return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+	}
 
 	// Quick filter: fill the search field with a merchant and submit the
 	// filter form (plain GET submit, like the Filter button).
@@ -668,9 +676,18 @@
 								aria-label="Select transaction"
 							/>
 						</td>
-						<td class="whitespace-nowrap px-3 py-2">{formatDate(tx.date)}</td>
+						<td class="whitespace-nowrap px-3 py-2">
+							{formatDate(tx.date)}
+							{#if countsIn(tx)}
+								<span
+									class="ml-1 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary"
+									title="Counts in {countsIn(tx)} for reports and budgets">→ {countsIn(tx)}</span
+								>
+							{/if}
+						</td>
 						<td class="max-w-52 px-3 py-2">
 							<div class="flex items-center gap-1">
+								<MerchantLogo logoId={tx.logo_id} name={tx.merchant} size="size-6 mr-1" />
 								<div class="min-w-0 flex-1 truncate" title={tx.merchant ?? undefined}>
 									{#if tx.merchant}
 										{tx.merchant}
@@ -785,7 +802,8 @@
 						/>
 					</div>
 					<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-						<div class="flex items-baseline gap-2">
+						<div class="flex items-center gap-2">
+							<MerchantLogo logoId={tx.logo_id} name={tx.merchant} size="size-7" />
 							<span class="min-w-0 flex-1 truncate text-[15px] font-semibold">
 								{#if tx.merchant}
 									{tx.merchant}
@@ -835,7 +853,8 @@
 							<div class="truncate text-xs text-muted-foreground" title={tx.notes}>{tx.notes}</div>
 						{/if}
 						<div class="truncate text-[13px] text-muted-foreground">
-							{tx.account_name} · {formatDate(tx.date)}
+							{tx.account_name} · {formatDate(tx.date)}{#if countsIn(tx)}
+								· counts in {countsIn(tx)}{/if}
 						</div>
 						<div class="flex items-center gap-2">
 							<span class="cat-pill inline-flex max-w-44 items-center rounded-full border border-border bg-muted">

@@ -1,13 +1,14 @@
 /**
  * Manual CSV transaction import (issue #51).
  *
- * Template columns (header row required; order flexible; unknown columns ignored):
- * - date (required) — see parseImportDate() for accepted formats
+ * Template columns (header row required; order flexible; unknown columns ignored;
+ * separated by commas, semicolons, or tabs — see csvParse.ts):
+ * - date (required) — see parseImportDate() in csvParse.ts for accepted formats
  * - account (required) — match existing name (case-insensitive), or create if opted in
- * - amount (required) — dollars; negative = expense, positive = income (zero invalid)
+ * - amount (required) — in the user's currency format ("1,234.56" or "1.234,56"); negative = expense, positive = income (zero invalid)
  * - merchant, notes — optional text
  * - category — optional; match existing or create if opted in (type from amount sign)
- * - tags — optional; semicolon- or pipe-separated; match existing or create if opted in
+ * - tags — optional; semicolon- or pipe-separated (pipe in a semicolon-separated file); match existing or create if opted in
  *
  * Preview is held in-process keyed by previewId (single-node deploy). Commit
  * applies only rows that passed validation at preview time.
@@ -26,6 +27,7 @@ import {
 } from '$lib/server/finance';
 import { looksLikeOfx, ofxExternalId, parseOfx, type OfxTransaction } from '$lib/server/ofxImport';
 import { parseAmountToCents } from '$lib/utils';
+import { columnMap, parseCsv, parseImportDate } from './csvParse';
 
 /** Manual OFX/QFX imports share the provider+external_id unique index with bank sync. */
 export const OFX_IMPORT_PROVIDER = 'ofx';
@@ -41,6 +43,8 @@ export interface ImportCreateOptions {
 	createAccounts: boolean;
 	createCategories: boolean;
 	createTags: boolean;
+	/** Account name for files without an account column (bank statements such as OP's). */
+	account?: string;
 }
 
 export interface ImportPreviewRow {
@@ -82,6 +86,8 @@ export interface ImportPreview {
 	userId: number;
 	createdAt: number;
 	format: 'csv' | 'ofx';
+	/** A recognized bank statement layout (e.g. "OP"); null for the Galene template. */
+	bank?: string | null;
 	options: ImportCreateOptions;
 	rows: ImportPreviewRow[];
 	okCount: number;
@@ -103,119 +109,6 @@ function prunePreviews() {
 	}
 }
 
-function parseCsv(text: string): string[][] {
-	const rows: string[][] = [];
-	let row: string[] = [];
-	let cell = '';
-	let i = 0;
-	let inQuotes = false;
-	const s = text.replace(/^\uFEFF/, '');
-	while (i < s.length) {
-		const c = s[i];
-		if (inQuotes) {
-			if (c === '"') {
-				if (s[i + 1] === '"') {
-					cell += '"';
-					i += 2;
-					continue;
-				}
-				inQuotes = false;
-				i++;
-				continue;
-			}
-			cell += c;
-			i++;
-			continue;
-		}
-		if (c === '"') {
-			inQuotes = true;
-			i++;
-			continue;
-		}
-		if (c === ',') {
-			row.push(cell);
-			cell = '';
-			i++;
-			continue;
-		}
-		if (c === '\n' || c === '\r') {
-			if (c === '\r' && s[i + 1] === '\n') i++;
-			row.push(cell);
-			cell = '';
-			if (row.some((x) => x.trim() !== '')) rows.push(row);
-			row = [];
-			i++;
-			continue;
-		}
-		cell += c;
-		i++;
-	}
-	row.push(cell);
-	if (row.some((x) => x.trim() !== '')) rows.push(row);
-	return rows;
-}
-
-function normHeader(h: string): string {
-	return h.trim().toLowerCase().replace(/\s+/g, '_');
-}
-
-const ALIASES: Record<string, string> = {
-	date: 'date',
-	txn_date: 'date',
-	transaction_date: 'date',
-	account: 'account',
-	account_name: 'account',
-	amount: 'amount',
-	merchant: 'merchant',
-	payee: 'merchant',
-	description: 'merchant',
-	notes: 'notes',
-	memo: 'notes',
-	category: 'category',
-	tags: 'tags',
-	tag: 'tags'
-};
-
-/**
- * Accepted date formats (normalized to YYYY-MM-DD):
- * - YYYY-MM-DD
- * - YYYY/MM/DD
- * - M/D/YYYY or MM/DD/YYYY (US)
- * - M-D-YYYY or MM-DD-YYYY (US)
- * - M/D/YY or MM/DD/YY (US, 00–69 → 2000–2069, 70–99 → 1970–1999)
- */
-export function parseImportDate(raw: string): string | null {
-	const s = raw.trim();
-	if (!s) return null;
-
-	let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
-	if (m) return ymd(Number(m[1]), Number(m[2]), Number(m[3]));
-
-	m = /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(s);
-	if (m) return ymd(Number(m[1]), Number(m[2]), Number(m[3]));
-
-	m = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/.exec(s);
-	if (m) return ymd(Number(m[3]), Number(m[1]), Number(m[2]));
-
-	m = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2})$/.exec(s);
-	if (m) {
-		const yy = Number(m[3]);
-		const year = yy <= 69 ? 2000 + yy : 1900 + yy;
-		return ymd(year, Number(m[1]), Number(m[2]));
-	}
-
-	return null;
-}
-
-function ymd(year: number, month: number, day: number): string | null {
-	if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-	const dt = new Date(Date.UTC(year, month - 1, day));
-	if (dt.getUTCFullYear() !== year || dt.getUTCMonth() !== month - 1 || dt.getUTCDate() !== day) {
-		return null;
-	}
-	return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-}
-
 export function buildImportPreview(
 	userId: number,
 	csvText: string,
@@ -225,15 +118,18 @@ export function buildImportPreview(
 	const table = parseCsv(csvText);
 	if (table.length < 2) return { error: 'CSV needs a header row and at least one data row.' };
 
-	const header = table[0].map(normHeader);
-	const col: Partial<Record<string, number>> = {};
-	for (let i = 0; i < header.length; i++) {
-		const key = ALIASES[header[i]];
-		if (key && col[key] == null) col[key] = i;
-	}
-	if (col.date == null || col.account == null || col.amount == null) {
+	const { bank, col } = columnMap(table[0]);
+	if (col.date == null || col.amount == null) {
 		return {
 			error: 'Header must include date, account, and amount columns (see the downloadable template).'
+		};
+	}
+	const defaultAccount = options.account?.trim() ?? '';
+	if (col.account == null && !defaultAccount) {
+		return {
+			error: bank
+				? `This ${bank} statement has no account column. Choose the account to import into.`
+				: 'Header must include date, account, and amount columns (see the downloadable template), or choose the account to import into.'
 		};
 	}
 
@@ -256,9 +152,9 @@ export function buildImportPreview(
 			return idx == null ? '' : String(cells[idx] ?? '').trim();
 		};
 		const dateRaw = get('date');
-		const accountRaw = get('account');
+		const accountRaw = get('account') || defaultAccount;
 		const amountRaw = get('amount');
-		const merchantRaw = get('merchant');
+		const merchantRaw = get('merchant') || (bank ? get('notes') : '');
 		const notesRaw = get('notes');
 		const categoryRaw = get('category');
 		const tagsRaw = get('tags');
@@ -269,13 +165,13 @@ export function buildImportPreview(
 		const dateParsed = parseImportDate(dateRaw);
 		if (!dateParsed) {
 			errors.push(
-				'date not recognized (use YYYY-MM-DD, YYYY/MM/DD, or US M/D/YYYY, MM/DD/YYYY, M-D-YYYY, MM-DD-YYYY, or 2-digit year)'
+				'date not recognized (use YYYY-MM-DD, YYYY/MM/DD, US M/D/YYYY or M-D-YYYY, or day-first D.M.YYYY; 2-digit years work too)'
 			);
 		}
 
 		const amountCents = parseAmountToCents(amountRaw);
 		if (amountCents == null || amountCents === 0) {
-			errors.push('amount must be a non-zero number (dollars)');
+			errors.push('amount must be a non-zero number');
 		}
 		const type: 'expense' | 'income' =
 			amountCents != null && amountCents < 0 ? 'expense' : 'income';
@@ -363,7 +259,9 @@ export function buildImportPreview(
 		rows.push(previewRow);
 	}
 
-	return storePreview(userId, 'csv', options, rows, createAccountNames, createCategoryNames, createTagNames);
+	const preview = storePreview(userId, 'csv', options, rows, createAccountNames, createCategoryNames, createTagNames);
+	preview.bank = bank;
+	return preview;
 }
 
 function storePreview(

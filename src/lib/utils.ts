@@ -1,21 +1,6 @@
-export function formatMoney(cents: number): string {
-	const sign = cents < 0 ? '-' : '';
-	return `${sign}$${(Math.abs(cents) / 100).toLocaleString('en-US', {
-		minimumFractionDigits: 2,
-		maximumFractionDigits: 2
-	})}`;
-}
+export { centsToInput, formatMoney, formatMoneyCompact, parseAmountToCents } from './money';
 
-/** Parse a user-entered amount like "1,234.56" into integer cents. Returns null if invalid. */
-export function parseAmountToCents(input: string): number | null {
-	const trimmed = input.trim().replace(/[$,\s]/g, '');
-	if (trimmed === '') return null;
-	const value = Number(trimmed);
-	if (!Number.isFinite(value)) return null;
-	return Math.round(value * 100);
-}
-
-/** Format integer cents as a plain dollar string for input fields, e.g. 4250 → "42.50". */
+/** Format integer cents as a plain decimal string for files, e.g. 4250 → "42.50" (CSV export). */
 export function centsToDollars(cents: number): string {
 	return (cents / 100).toFixed(2);
 }

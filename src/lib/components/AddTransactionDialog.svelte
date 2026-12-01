@@ -9,7 +9,7 @@
 	import Dialog from './ui/Dialog.svelte';
 	import Field from './ui/Field.svelte';
 	import Input from './ui/Input.svelte';
-	import { todayISO } from '$lib/utils';
+	import { centsToInput, todayISO } from '$lib/utils';
 	import { categoryPickerItems } from '$lib/categoryPicker';
 	import type { Account, Category, Tag, Transaction } from '$lib/types';
 	import type { SubmitFunction } from '@sveltejs/kit';
@@ -42,6 +42,8 @@
 	let type = $state<'expense' | 'income'>('expense');
 	let amount = $state('');
 	let date = $state(todayISO());
+	// YYYY-MM it counts in for reports and budgets; empty = its own month.
+	let periodMonth = $state('');
 	let accountId = $state('');
 	let accountSearch = $state('');
 	let accountCreate = $state(false);
@@ -68,6 +70,7 @@
 		type = 'expense';
 		amount = '';
 		date = todayISO();
+		periodMonth = '';
 		accountId = '';
 		accountSearch = '';
 		accountCreate = false;
@@ -94,8 +97,9 @@
 		if (!open) return;
 		if (editing) {
 			type = editing.amount_cents < 0 ? 'expense' : 'income';
-			amount = (Math.abs(editing.amount_cents) / 100).toFixed(2);
+			amount = centsToInput(Math.abs(editing.amount_cents));
 			date = editing.date;
+			periodMonth = editing.period_date ? editing.period_date.slice(0, 7) : '';
 			accountId = String(editing.account_id);
 			accountCreate = false;
 			categoryId = editing.category_id ? String(editing.category_id) : '';
@@ -122,6 +126,7 @@
 		formData.set('type', type);
 		formData.set('amount', amount);
 		formData.set('date', date);
+		formData.set('period_month', periodMonth);
 		formData.set('merchant', merchant);
 		formData.set('notes', notes);
 		formData.set('color', color);
@@ -190,12 +195,24 @@
 
 		<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 			<Field label="Amount">
-				<Input type="text" inputmode="decimal" bind:value={amount} placeholder="0.00" required autocomplete="off" />
+				<Input type="text" inputmode="decimal" bind:value={amount} placeholder={centsToInput(0)} required autocomplete="off" />
 			</Field>
 			<Field label="Date">
 				<DatePicker bind:value={date} placeholder="Select date" />
 			</Field>
 		</div>
+
+		<Field
+			label="Counts in month (optional)"
+			hint="For something paid early or late, like next month's rent: it keeps its date but counts in this month's reports and budgets."
+		>
+			<div class="flex items-center gap-2">
+				<Input type="month" bind:value={periodMonth} class="max-w-48" />
+				{#if periodMonth}
+					<Button variant="ghost" size="sm" type="button" onclick={() => (periodMonth = '')}>Use its own month</Button>
+				{/if}
+			</div>
+		</Field>
 
 		<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 			<Field label="Account">

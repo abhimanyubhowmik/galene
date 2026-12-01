@@ -13,7 +13,7 @@
 	import { ACCOUNT_TYPES } from '$lib/types';
 	import type { Account, AccountType } from '$lib/types';
 	import {
-		centsToDollars,
+		centsToInput,
 		defaultOpeningAsOf,
 		formatMoney,
 		parseAmountToCents,
@@ -149,7 +149,7 @@
 		accType = a.type;
 		accColor = a.color ?? '';
 		accOpening =
-			a.opening_balance_cents != null ? centsToDollars(a.opening_balance_cents) : '';
+			a.opening_balance_cents != null ? centsToInput(a.opening_balance_cents) : '';
 		accAsOf = a.opening_as_of ?? '';
 		typedBank = '';
 		suggestionDismissed = false;
@@ -171,7 +171,7 @@
 	}
 
 	function applySuggestion(openingCents: number, asOf: string) {
-		accOpening = centsToDollars(openingCents);
+		accOpening = centsToInput(openingCents);
 		accAsOf = asOf;
 	}
 

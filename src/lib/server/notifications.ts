@@ -7,6 +7,7 @@ import {
 	getScheduled
 } from './finance';
 import { formatMoney } from '../utils';
+import { getMoneyFormat } from './moneyFormat';
 import type { AppNotification, NotificationKind } from '../types';
 
 /** UTC "YYYY-MM-DD HH:MM:SS" — the same storage format as the rest of the app. */
@@ -173,6 +174,8 @@ function resolveStale(userId: number, kind: NotificationKind, activeKeys: string
  * notification list is opened, so the list is always current.
  */
 export function generateComputedAlerts(userId: number, ref: Date = new Date()): void {
+	// Also runs from the scheduler, outside any request: format explicitly.
+	const money = getMoneyFormat(userId);
 	// One live row per (category, period, period start) while the budget is over.
 	const activeBudgetKeys: string[] = [];
 	for (const b of getBudgets(userId)) {
@@ -187,7 +190,7 @@ export function generateComputedAlerts(userId: number, ref: Date = new Date()): 
 				userId,
 				'budget_overrun',
 				`Budget over: ${b.category_name}`,
-				`Spent ${formatMoney(spent)} of ${formatMoney(b.limit_cents)} this ${periodWord} (${pct}% of the limit).`,
+				`Spent ${formatMoney(spent, money)} of ${formatMoney(b.limit_cents, money)} this ${periodWord} (${pct}% of the limit).`,
 				'/budget',
 				key
 			);
@@ -210,7 +213,7 @@ export function generateComputedAlerts(userId: number, ref: Date = new Date()): 
 				userId,
 				'bill_upcoming',
 				`Bill due ${when}: ${view.name}`,
-				`${formatMoney(view.amount_cents)}${view.account_name ? ` from ${view.account_name}` : ''}.`,
+				`${formatMoney(view.amount_cents, money)}${view.account_name ? ` from ${view.account_name}` : ''}.`,
 				'/calendar',
 				key
 			);

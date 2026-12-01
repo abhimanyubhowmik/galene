@@ -6,7 +6,7 @@
 	import Dialog from '$lib/components/ui/Dialog.svelte';
 	import Select from '$lib/components/ui/Select.svelte';
 	import { budgetLinePoints, budgetPolyline, inclusiveEnd, type TrendPoint } from '$lib/trendsChart';
-	import { formatMoney, monthLabel } from '$lib/utils';
+	import { formatMoney, formatMoneyCompact, monthLabel } from '$lib/utils';
 	import type { TrendDrillRow } from '$lib/trendDrill';
 	import type { Category } from '$lib/types';
 
@@ -230,17 +230,6 @@
 
 	// Skip x-axis labels when slots are too narrow to fit them.
 	const labelSkip = $derived(Math.max(1, Math.ceil(38 / slotW)));
-
-	// Compact axis labels: $500.00 below $1k, $1.5k / $10k in the middle,
-	// $1M+ at the top. (cents, not dollars — $1k is 100_000 cents.)
-	function compactMoney(cents: number): string {
-		if (cents >= 100000000) return `$${(cents / 100000000).toFixed(1).replace(/\.0$/, '')}M`;
-		if (cents >= 100000) {
-			const k = cents / 100000;
-			return `$${k % 1 === 0 ? k.toFixed(0) : k.toFixed(1)}k`;
-		}
-		return formatMoney(cents);
-	}
 </script>
 
 <Title title="Trends" />
@@ -313,7 +302,7 @@
 					{@const val = Math.round(maxVal * (1 - g))}
 					<line x1={PAD_L} x2={W - PAD_R} y1={y} y2={y} stroke="var(--color-border)" stroke-width="1" />
 					<text x={PAD_L - 8} y={y + 3.5} text-anchor="end" font-size="10" fill="var(--color-muted-foreground)">
-						{compactMoney(val)}
+						{formatMoneyCompact(val)}
 					</text>
 				{/each}
 
@@ -358,7 +347,7 @@
 							fill="var(--color-muted-foreground)"
 							class="pointer-events-none"
 						>
-							{compactMoney(p.spentCents)}
+							{formatMoneyCompact(p.spentCents)}
 						</text>
 					{/if}
 					<rect

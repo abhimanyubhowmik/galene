@@ -23,6 +23,8 @@
 		MOBILE_VIEW_STORAGE_KEY,
 		dayBookedCents,
 		dayCardDateLabel,
+		dayExpenseCents,
+		heatPercent,
 		dayHasBooked,
 		dayHasScheduled,
 		dayTotalLabel,
@@ -34,11 +36,6 @@
 		weekContaining,
 		type MobileCalendarView
 	} from '$lib/calendarMobile';
-	import {
-		splitDayGridItems,
-		estimatedOverflowHeight,
-		overflowPanelPosition
-	} from '$lib/calendarDayOverflow';
 	import { watchFormToast } from '$lib/formToast.svelte';
 	import type { MatchSuggestionView } from '$lib/scheduledMatch';
 	import {
@@ -243,6 +240,11 @@
 	const weekIsos = $derived(weekContaining(selectedIso || `${data.month}-01`, data.weekStartsOn));
 	const weekCells = $derived(weekIsos.map((iso) => cellFor(iso)));
 	const selectedCell = $derived(cellFor(selectedIso || `${data.month}-01`));
+
+	// Heat map: each day's spending against the month's biggest spending day.
+	const monthMaxSpent = $derived(
+		Math.max(0, ...cells.filter((c) => c.inMonth).map((c) => dayExpenseCents(c.transactions)))
+	);
 	const otherWeekCells = $derived(
 		otherWeekDaysWithActivity(weekCells, selectedCell.iso, data.hideActuals)
 	);
@@ -263,53 +265,6 @@
 		selectedIso = iso;
 	}
 
-	const DAY_OVERFLOW_ID = 'calendar-day-overflow';
-	type DayOverflowItem = { kind: 'tx'; t: Transaction } | { kind: 'occ'; o: CalendarOccurrence };
-	let dayOverflow = $state<{
-		iso: string;
-		items: DayOverflowItem[];
-		top: number;
-		left: number;
-	} | null>(null);
-	let dayOverflowSource: HTMLElement | null = null;
-
-	function hideDayOverflow() {
-		if (dayOverflowSource) {
-			dayOverflowSource.removeAttribute('aria-expanded');
-			dayOverflowSource.removeAttribute('aria-controls');
-		}
-		dayOverflowSource = null;
-		dayOverflow = null;
-	}
-
-	function toggleDayOverflow(e: MouseEvent, iso: string, truncated: DayOverflowItem[]) {
-		e.preventDefault();
-		e.stopPropagation();
-		hidePillPopup();
-		const el = e.currentTarget;
-		if (!(el instanceof HTMLElement) || truncated.length === 0) {
-			hideDayOverflow();
-			return;
-		}
-		if (dayOverflowSource === el && dayOverflow?.iso === iso) {
-			hideDayOverflow();
-			return;
-		}
-		if (dayOverflowSource && dayOverflowSource !== el) {
-			dayOverflowSource.removeAttribute('aria-expanded');
-			dayOverflowSource.removeAttribute('aria-controls');
-		}
-		el.setAttribute('aria-expanded', 'true');
-		el.setAttribute('aria-controls', DAY_OVERFLOW_ID);
-		dayOverflowSource = el;
-		const pos = overflowPanelPosition(
-			el.getBoundingClientRect(),
-			{ width: window.innerWidth, height: window.innerHeight },
-			estimatedOverflowHeight(truncated.length)
-		);
-		dayOverflow = { iso, items: truncated, ...pos };
-	}
-
 	// --- Dialogs ---
 	let scheduledOpen = $state(false);
 	let scheduledEditing = $state<Scheduled | null>(null);
@@ -319,7 +274,6 @@
 
 	function openScheduledFor(date: string) {
 		hidePillPopup();
-		hideDayOverflow();
 		scheduledEditing = null;
 		scheduledOccurrence = null;
 		scheduledPrefill = date;
@@ -328,7 +282,6 @@
 
 	function openNewScheduled() {
 		hidePillPopup();
-		hideDayOverflow();
 		scheduledEditing = null;
 		scheduledOccurrence = null;
 		scheduledPrefill = todayISO();
@@ -337,7 +290,6 @@
 
 	function openScheduledEdit(s: Scheduled, date: string) {
 		hidePillPopup();
-		hideDayOverflow();
 		scheduledEditing = s;
 		scheduledOccurrence = date;
 		scheduledPrefill = null;
@@ -559,7 +511,6 @@
 	$effect(() => {
 		const hide = () => {
 			hidePillPopup();
-			hideDayOverflow();
 			if (detailKey && desktopDetail) positionDetail();
 		};
 		window.addEventListener('scroll', hide, true);
@@ -636,33 +587,6 @@
 		};
 	});
 
-	// Outside click / Escape closes day overflow.
-	$effect(() => {
-		if (!browser || !dayOverflow) return;
-		const onPointerDown = (e: PointerEvent) => {
-			const t = e.target;
-			if (!(t instanceof Node)) return;
-			if (dayOverflowSource?.contains(t)) return;
-			const panel = document.getElementById(DAY_OVERFLOW_ID);
-			if (panel?.contains(t)) return;
-			const detail = document.getElementById(DETAIL_ID);
-			if (detail?.contains(t)) return;
-			hideDayOverflow();
-		};
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key === 'Escape') hideDayOverflow();
-		};
-		const id = window.setTimeout(() => {
-			window.addEventListener('pointerdown', onPointerDown, true);
-			window.addEventListener('keydown', onKey, true);
-		}, 0);
-		return () => {
-			window.clearTimeout(id);
-			window.removeEventListener('pointerdown', onPointerDown, true);
-			window.removeEventListener('keydown', onKey, true);
-		};
-	});
-
 	function shownItems(cell: Cell) {
 		const shownTx = data.hideActuals ? [] : cell.transactions;
 		return [
@@ -671,9 +595,6 @@
 		];
 	}
 
-	function gridShown(cell: Cell) {
-		return splitDayGridItems(cell.transactions, cell.occurrences, data.hideActuals);
-	}
 
 
 	// Toast the latest action result (replaces the old top-of-page status block).
@@ -733,7 +654,13 @@
 		</div>
 		<div class="flex flex-wrap items-center gap-3">
 			<a href="/scheduled" class="text-sm font-medium text-primary underline-offset-2 hover:underline">Scheduled</a>
-			<form method="POST" action="?/set-hide-actuals" class="flex items-center gap-2" bind:this={hideForm}>
+			<!-- Hide actuals only applies to the agenda stack; the month grid always shows daily spending. -->
+			<form
+				method="POST"
+				action="?/set-hide-actuals"
+				class="items-center gap-2 md:hidden {mobileView === 'stack' ? 'flex' : 'hidden'}"
+				bind:this={hideForm}
+			>
 				<!-- Bits Checkbox is a type="button" element, so submit the form explicitly on change.
 				 The hidden input's checked state is set directly because Svelte may not have
 				 flushed it to the DOM by the time the deferred submit runs. -->
@@ -1039,87 +966,71 @@
 		</div>
 	{/if}
 
+	{#snippet dayNumber(cell: Cell)}
+		<span
+			class="inline-flex min-w-6 items-center justify-center self-start rounded-full px-1.5 text-xs {cell.iso === today
+				? 'bg-primary font-semibold text-primary-foreground'
+				: cell.inMonth
+					? 'font-medium'
+					: 'text-muted-foreground/60'}"
+		>
+			{cell.day}
+		</span>
+	{/snippet}
+
 	<!-- Desktop always; narrow when Month toggle is on -->
 	<div class={mobileView === 'stack' ? 'hidden md:block' : 'block'}>
 		<div class="galene-scroll-x min-w-0 max-w-full overflow-x-auto rounded-lg border border-border">
-			<div class="grid min-w-[840px] grid-cols-7 gap-px bg-border">
+			<div class="grid min-w-[840px] grid-cols-7 gap-px bg-border" style="--heat: #256abf">
 				{#each dayLabels as d}
 					<div class="bg-surface px-2 py-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
 						{d}
 					</div>
 				{/each}
 				{#each cells as cell (cell.iso)}
-					{@const { shown, truncated, hidden } = gridShown(cell)}
-					<div class="relative flex min-h-28 flex-col bg-surface p-1.5 text-left align-top transition-colors hover:bg-muted/50">
-						<button
-							type="button"
-							class="absolute inset-0 z-0"
-							onclick={() => openScheduledFor(cell.iso)}
-							title="Click to add a scheduled expectation on this day"
-							aria-label="Add a scheduled expectation on {cell.iso}"
-						></button>
-						<span
-							class="pointer-events-none relative z-10 inline-flex min-w-6 items-center justify-center self-start rounded-full px-1.5 text-xs {cell.iso ===
-							today
-								? 'bg-primary font-semibold text-primary-foreground'
-								: cell.inMonth
-									? 'font-medium'
-									: 'text-muted-foreground/60'}"
+					{@const spent = dayExpenseCents(cell.transactions)}
+					{@const heat = heatPercent(spent, monthMaxSpent)}
+					{#if spent > 0}
+						<a
+							href="/transactions?date_from={cell.iso}&date_to={cell.iso}"
+							class="flex min-h-28 flex-col bg-surface p-1.5 hover:ring-2 hover:ring-inset hover:ring-primary {heat >= 55
+								? 'text-white'
+								: ''}"
+							style="background: color-mix(in oklab, var(--heat) {heat}%, var(--color-surface))"
+							title="{formatDate(cell.iso)}: {formatMoney(-spent)} ({Math.round(
+								(spent / monthMaxSpent) * 100
+							)}% of the month's biggest day). Click for the transactions."
 						>
-							{cell.day}
-						</span>
-						<div class="pointer-events-none relative z-10 mt-1 flex flex-col gap-1">
-							{#each shown as item (item.kind + (item.kind === 'tx' ? item.t.id : item.o.scheduled.id))}
-								{#if item.kind === 'tx'}
-									<button
-										type="button"
-										class="pointer-events-auto flex select-none items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-left text-xs [-webkit-touch-callout:none]"
-										style="border-left: 3px solid {item.t.color ?? item.t.category_color ?? 'transparent'}"
-										onpointerenter={(e) => onPillPointerEnter(e.currentTarget, transactionPillRows(item.t))}
-										onpointerleave={(e) => hidePillPopupOnLeave(e.currentTarget)}
-										onfocus={(e) => onPillFocus(e.currentTarget, transactionPillRows(item.t))}
-										onblur={onPillBlur}
-										onclick={(e) => onPillClick(e, transactionPillRows(item.t))}
-									>
-										<span class="truncate">{item.t.merchant ?? item.t.category_name ?? 'Transaction'}</span>
-										<span class="ml-auto shrink-0 font-medium {item.t.amount_cents > 0 ? 'text-success' : ''}">
-											{formatMoney(item.t.amount_cents)}
-										</span>
-									</button>
-								{:else}
-									<ScheduledPill
-										occurrence={item.o}
-										{today}
-										variant="grid"
-										active={detailKey === paidKey(item.o.scheduled.id, item.o.occurrenceDate)}
-										onclick={(e) => openOccurrence(e, item.o)}
-										onpointerenter={(e) => onPillPointerEnter(e.currentTarget, scheduledPillRows(item.o.scheduled))}
-										onpointerleave={(e) => hidePillPopupOnLeave(e.currentTarget)}
-										onfocus={(e) => onPillFocus(e.currentTarget, scheduledPillRows(item.o.scheduled))}
-										onblur={onPillBlur}
-									/>
-								{/if}
-							{/each}
-							{#if hidden > 0}
-								<button
-									type="button"
-									class="pointer-events-auto relative z-10 rounded px-1.5 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-									onclick={(e) => toggleDayOverflow(e, cell.iso, truncated)}
-									aria-haspopup="dialog"
-									aria-expanded={dayOverflow?.iso === cell.iso}
-								>
-									+{hidden} more
-								</button>
+							{@render dayNumber(cell)}
+							<span class="mt-auto self-end text-sm font-semibold tabular-nums">{formatMoney(-spent)}</span>
+						</a>
+					{:else}
+						<div class="flex min-h-28 flex-col bg-surface p-1.5">
+							{@render dayNumber(cell)}
+							{#if cell.inMonth}
+								<span class="mt-auto self-end text-sm text-muted-foreground/60">—</span>
 							{/if}
 						</div>
-					</div>
+					{/if}
 				{/each}
 			</div>
 		</div>
 
-		<p class="mt-4 text-xs text-muted-foreground">
-			Dashed pills are scheduled expectations — click a pill to mark that date paid or match a transaction, or click a day to add one.
-		</p>
+		<div class="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+			<p>Each day shows what you spent (transfers excluded). Click a day to see its transactions.</p>
+			{#if monthMaxSpent > 0}
+				<div class="flex items-center gap-1.5" style="--heat: #256abf" aria-hidden="true">
+					<span>Less</span>
+					{#each [12, 34, 56, 78, 100] as pct (pct)}
+						<span
+							class="size-3.5 rounded-sm ring-1 ring-border"
+							style="background: color-mix(in oklab, var(--heat) {pct}%, var(--color-surface))"
+						></span>
+					{/each}
+					<span>More · darkest {formatMoney(-monthMaxSpent)}</span>
+				</div>
+			{/if}
+		</div>
 	</div>
 </div>
 
@@ -1136,55 +1047,6 @@
 				<dd class="min-w-0 break-words font-medium">{row.value}</dd>
 			{/each}
 		</dl>
-	</div>
-{/if}
-
-{#if dayOverflow}
-	<div
-		id={DAY_OVERFLOW_ID}
-		role="dialog"
-		aria-label="More on {formatDate(dayOverflow.iso)}"
-		class="fixed z-[60] flex w-64 max-h-72 flex-col overflow-hidden rounded-md border border-border bg-surface shadow-lg"
-		style="top: {dayOverflow.top}px; left: {dayOverflow.left}px"
-	>
-		<div class="shrink-0 border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground">
-			{formatDate(dayOverflow.iso)}
-		</div>
-		<div class="min-h-0 flex-1 overflow-y-auto p-1.5">
-			<div class="flex flex-col gap-1">
-				{#each dayOverflow.items as item (item.kind + (item.kind === 'tx' ? item.t.id : item.o.scheduled.id))}
-					{#if item.kind === 'tx'}
-						<button
-							type="button"
-							class="flex select-none items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-left text-xs [-webkit-touch-callout:none]"
-							style="border-left: 3px solid {item.t.color ?? item.t.category_color ?? 'transparent'}"
-							onpointerenter={(e) => onPillPointerEnter(e.currentTarget, transactionPillRows(item.t))}
-							onpointerleave={(e) => hidePillPopupOnLeave(e.currentTarget)}
-							onfocus={(e) => onPillFocus(e.currentTarget, transactionPillRows(item.t))}
-							onblur={onPillBlur}
-							onclick={(e) => onPillClick(e, transactionPillRows(item.t))}
-						>
-							<span class="truncate">{item.t.merchant ?? item.t.category_name ?? 'Transaction'}</span>
-							<span class="ml-auto shrink-0 font-medium {item.t.amount_cents > 0 ? 'text-success' : ''}">
-								{formatMoney(item.t.amount_cents)}
-							</span>
-						</button>
-					{:else}
-						<ScheduledPill
-							occurrence={item.o}
-							{today}
-							variant="grid"
-							active={detailKey === paidKey(item.o.scheduled.id, item.o.occurrenceDate)}
-							onclick={(e) => openOccurrence(e, item.o)}
-							onpointerenter={(e) => onPillPointerEnter(e.currentTarget, scheduledPillRows(item.o.scheduled))}
-							onpointerleave={(e) => hidePillPopupOnLeave(e.currentTarget)}
-							onfocus={(e) => onPillFocus(e.currentTarget, scheduledPillRows(item.o.scheduled))}
-							onblur={onPillBlur}
-						/>
-					{/if}
-				{/each}
-			</div>
-		</div>
 	</div>
 {/if}
 

@@ -1,3 +1,5 @@
+import type { SpendingSlice } from './spendingPie';
+
 export type AccountType = 'bank' | 'credit' | 'cash' | 'investment' | 'other';
 export type CategoryType = 'expense' | 'income' | 'transfer';
 export type RepeatUnit = 'day' | 'week' | 'month' | 'year';
@@ -53,6 +55,8 @@ export interface Category {
 	color: string | null;
 	/** Set for system categories such as Balance adjustment. Hidden from pickers and spend rollups. */
 	system_kind?: string | null;
+	/** Transfer categories only: the account this transfer moves money into. */
+	transfer_account_id?: number | null;
 }
 
 export interface Tag {
@@ -73,6 +77,12 @@ export interface Transaction {
 	date: string;
 	amount_cents: number;
 	merchant: string | null;
+	/** Set on lists that show logos: the merchant's logo in /logos, or null. */
+	logo_id?: number | null;
+	/** First of the month this counts in for reports and budgets, when not its own month. */
+	period_date?: string | null;
+	/** Set when Galene added this as the other side of a transfer into this account. */
+	transfer_source_id?: number | null;
 	notes: string | null;
 	color: string | null;
 	/** Set when the transaction was imported from a bank provider. */
@@ -655,7 +665,9 @@ export type DashboardWidgetType =
 	| 'budgets'
 	| 'month'
 	| 'notifications'
-	| 'trends';
+	| 'trends'
+	| 'merchants'
+	| 'groups';
 
 /**
  * Per-widget filters. Which dimensions apply depends on the widget type
@@ -714,6 +726,40 @@ export type DashboardWidgetData =
 	  }
 	| { kind: 'recent'; items: Transaction[] }
 	| {
+			kind: 'groups';
+			/** "October 2026", "This week", "2026", or "All time". */
+			periodLabel: string;
+			/** Pie slices: spending per top-level category (Needs, Wants, …) plus unspent income. */
+			slices: SpendingSlice[];
+			incomeCents: number;
+			/** The Savings group plus unspent income. */
+			savedCents: number;
+			overspentCents: number;
+			/** False until some category sits under a parent; the widget explains how. */
+			hasGroups: boolean;
+	  }
+	| {
+			kind: 'merchants';
+			/** "October 2026", "This week", "2026", or "All time". */
+			periodLabel: string;
+			/** The widget's period filter; with 'month' it shows the month switcher. */
+			period: 'week' | 'month' | 'year' | null;
+			month: string;
+			thisMonth: string;
+			/** Inclusive date bounds for links to the transactions list; null = all time. */
+			from: string | null;
+			to: string | null;
+			items: {
+				/** Display name: the most used spelling, spaces collapsed. */
+				merchant: string;
+				/** That spelling as stored, for the transactions search link. */
+				query: string;
+				totalCents: number;
+				count: number;
+				logoId: number | null;
+			}[];
+	  }
+	| {
 			kind: 'upcoming';
 			days: {
 				date: string;
@@ -743,6 +789,9 @@ export type DashboardWidgetData =
 	  }
 	| {
 			kind: 'month';
+			/** YYYY-MM shown, and the current month, for the month switcher. */
+			month: string;
+			thisMonth: string;
 			label: string;
 			prevLabel: string;
 			incomeCents: number;
@@ -752,4 +801,10 @@ export type DashboardWidgetData =
 			prevExpenseCents: number;
 	  }
 	| { kind: 'notifications'; items: AppNotification[]; unread: number }
-	| { kind: 'trends'; months: number; points: { key: string; label: string; spentCents: number }[] };
+	| {
+			kind: 'trends';
+			months: number;
+			points: { key: string; label: string; spentCents: number }[];
+			/** The month chosen on Home (YYYY-MM); its bar is drawn emphasized. */
+			highlight: string;
+	  };

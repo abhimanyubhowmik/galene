@@ -1085,6 +1085,61 @@ CREATE INDEX IF NOT EXISTS idx_plaid_items_user ON plaid_items(user_id, connecti
 		}
 	}
 },
+// Fork-only: the next two migrations (merchant logos, transfer mirrors) must
+// stay in these positions, ahead of the upstream ADO-67/68/reconcile ones.
+// Existing fork databases already ran them here (user_version 34), so moving
+// them later would make those databases skip upstream's first two steps.
+// When syncing upstream, append its new migrations after the existing ones.
+`
+-- Merchant logos: a brand's image, shown beside every merchant whose
+-- normalized name contains one of its patterns (JSON array of strings, the
+-- same matching as rules). Stored here so pages never fetch logos from
+-- third parties. Additive.
+CREATE TABLE IF NOT EXISTS merchant_logos (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	brand TEXT NOT NULL,
+	patterns TEXT NOT NULL,
+	mime TEXT NOT NULL,
+	data BLOB NOT NULL,
+	updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+	UNIQUE (user_id, brand)
+);
+`,
+{
+	// Transfers into an account, and a reporting month. Additive; the column
+	// adds are guarded because the migrate harness rewinds user_version.
+	// - categories.transfer_account_id: a transfer category that moves money
+	//   into this account. Categorizing a transaction on another account with
+	//   it adds a mirror transaction there (see reconcileTransferMirrors).
+	// - transactions.transfer_source_id: set on such a mirror; deleting the
+	//   source deletes the mirror.
+	// - transactions.period_date: the month a transaction counts in for
+	//   reports and budgets (first of that month) when it isn't its own month,
+	//   e.g. next month's rent paid early. NULL = its own date.
+	sql: `-- transfer target accounts, transfer mirrors, reporting month`,
+	// afterFkOff, not after: on a fresh database the categories rebuild (#20)
+	// is an afterFkOff hook too and runs after every `after` hook, which would drop
+	// a column added here. Hooks run in order, so this one comes after it.
+	afterFkOff(database) {
+		const has = (table: string, column: string) =>
+			(database.query(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column);
+		if (!has('categories', 'transfer_account_id')) {
+			database.exec(
+				'ALTER TABLE categories ADD COLUMN transfer_account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL'
+			);
+		}
+		if (!has('transactions', 'transfer_source_id')) {
+			database.exec(
+				'ALTER TABLE transactions ADD COLUMN transfer_source_id INTEGER REFERENCES transactions(id) ON DELETE CASCADE'
+			);
+		}
+		if (!has('transactions', 'period_date')) {
+			database.exec('ALTER TABLE transactions ADD COLUMN period_date TEXT');
+		}
+		database.exec('CREATE INDEX IF NOT EXISTS idx_transactions_transfer_source ON transactions(transfer_source_id)');
+	}
+},
 {
 	// ADO-67: manual paid flag per occurrence. Additive; no parent rebuild.
 	// afterFkOff so a replay that rewinds user_version and drops the table

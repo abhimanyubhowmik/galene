@@ -11,6 +11,7 @@
 	import { watchFormToast } from '$lib/formToast.svelte';
 	import { toast } from '$lib/toasts';
 	import type { Account, Category, RuleCondition } from '$lib/types';
+	import { formatMoney } from '$lib/utils';
 
 	let {
 		form,
@@ -85,13 +86,13 @@
 					const name = data.categories.find((cat) => String(cat.id) === String(c.value))?.name ?? 'category';
 					return `category is ${name}`;
 				}
-				const dollars = (Math.abs(Number(c.value)) / 100).toFixed(2);
+				const amount = formatMoney(Math.abs(Number(c.value)));
 				if (c.op === 'between') {
-					return `amount between ${dollars} and ${(Math.abs(Number(c.value2 ?? c.value)) / 100).toFixed(2)}`;
+					return `amount between ${amount} and ${formatMoney(Math.abs(Number(c.value2 ?? c.value)))}`;
 				}
-				if (c.op === 'gt') return `amount more than ${dollars}`;
-				if (c.op === 'lt') return `amount less than ${dollars}`;
-				return `amount equals ${dollars}`;
+				if (c.op === 'gt') return `amount more than ${amount}`;
+				if (c.op === 'lt') return `amount less than ${amount}`;
+				return `amount equals ${amount}`;
 			})
 			.join(' and ');
 	}

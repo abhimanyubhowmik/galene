@@ -19,7 +19,7 @@
 		form:
 			| { error?: string | null; ok?: boolean; message?: string | null; source?: string }
 			| undefined;
-		data: { categories: Category[]; viewer?: boolean };
+		data: { categories: Category[]; accounts: { id: number; name: string }[]; viewer?: boolean };
 	} = $props();
 
 	const typeItems = CATEGORY_TYPES.map((t) => ({
@@ -34,7 +34,15 @@
 	let catType = $state<CategoryType>('expense');
 	let catParent = $state('');
 	let catColor = $state('');
+	let catTarget = $state('');
 	let editError = $state('');
+
+	// Transfer categories can move money into one of your accounts.
+	const targetItems = $derived([
+		{ value: '', label: 'No account (just a transfer)' },
+		...data.accounts.map((a) => ({ value: String(a.id), label: a.name }))
+	]);
+	const accountName = (id: number | null | undefined) => data.accounts.find((a) => a.id === id)?.name;
 
 	const parentItems = $derived(
 		data.categories
@@ -48,6 +56,7 @@
 		catType = 'expense';
 		catParent = '';
 		catColor = '';
+		catTarget = '';
 		editError = '';
 		editOpen = true;
 	}
@@ -58,6 +67,7 @@
 		catType = c.type;
 		catParent = c.parent_id ? String(c.parent_id) : '';
 		catColor = c.color ?? '';
+		catTarget = c.transfer_account_id ? String(c.transfer_account_id) : '';
 		editError = '';
 		editOpen = true;
 	}
@@ -201,7 +211,8 @@
 										<path d="M7 16V4m0 0L3 8m4-4l4 4" />
 										<path d="M17 8v12m0 0l4-4m-4 4l-4-4" />
 									</svg>
-									transfer
+									transfer{#if accountName(category.transfer_account_id)}
+										→ {accountName(category.transfer_account_id)}{/if}
 								</span>
 							{/if}
 							{#if !data.viewer}
@@ -246,6 +257,14 @@
 		>
 			<Select name="type" bind:value={catType} items={typeItems} />
 		</Field>
+		{#if catType === 'transfer'}
+			<Field
+				label="Moves money into"
+				hint="Categorizing a payment from another account with this adds the matching deposit to this account, so its balance follows. Neither side counts as spending or income."
+			>
+				<Select name="transfer_account" bind:value={catTarget} items={targetItems} />
+			</Field>
+		{/if}
 		<Field label="Subcategory of">
 			<Combobox name="parent" bind:value={catParent} items={parentItems} placeholder="None (top level)" />
 		</Field>

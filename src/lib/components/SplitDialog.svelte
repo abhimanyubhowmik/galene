@@ -5,7 +5,7 @@
 	import Dialog from './ui/Dialog.svelte';
 	import Field from './ui/Field.svelte';
 	import Input from './ui/Input.svelte';
-	import { formatMoney, parseAmountToCents } from '$lib/utils';
+	import { centsToInput, formatMoney, parseAmountToCents } from '$lib/utils';
 	import { categoryPickerItems } from '$lib/categoryPicker';
 	import type { Category, Transaction } from '$lib/types';
 	import type { SubmitFunction } from '@sveltejs/kit';
@@ -51,7 +51,7 @@
 				categorySearch: '',
 				categoryCreate: false,
 				categoryNewName: '',
-				amount: (s.amount_cents / 100).toFixed(2)
+				amount: centsToInput(s.amount_cents)
 			}));
 		} else {
 			rows = [
@@ -60,7 +60,7 @@
 					categorySearch: '',
 					categoryCreate: false,
 					categoryNewName: '',
-					amount: (total / 100).toFixed(2)
+					amount: centsToInput(total)
 				},
 				{ categoryId: '', categorySearch: '', categoryCreate: false, categoryNewName: '', amount: '' }
 			];
@@ -74,7 +74,7 @@
 			categorySearch: '',
 			categoryCreate: false,
 			categoryNewName: '',
-			amount: leftover > 0 ? (leftover / 100).toFixed(2) : ''
+			amount: leftover > 0 ? centsToInput(leftover) : ''
 		});
 	}
 
@@ -166,7 +166,7 @@
 							bind:value={row.amount}
 							type="text"
 							inputmode="decimal"
-							placeholder="0.00"
+							placeholder={centsToInput(0)}
 							id={i === 0 ? 'split-amount-0' : undefined}
 							class="w-28"
 						/>
